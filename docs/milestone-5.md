@@ -376,7 +376,7 @@ Do these in order. Each one ends with passing tests.
 | T6. `rehearse()`, shrinking, replay and planted bugs | Done | fb778f5 |
 | T7. The hunt | Done | cb6c8cd |
 | T8. The site's `/rehearsal/` page and the write-up | Done | 3b610be |
-| T9. API review, README and 1.0.0 | Done but the release, which waits on your approval of the tag | fbdbc66 |
+| T9. API review, README and 1.0.0 | Done | fbdbc66 |
 
 ### T1. Node clocks and the run loop
 
@@ -539,7 +539,7 @@ Write [0039](#decision-records).
 - [x] 0039 says what 1.0 promises: which exports, whether a new `SystemEvent` or dead-letter reason is a minor or a major change, and Backstage's protocol
 - [x] The README covers rehearsing your own entity types, writing an invariant, replaying a failure, and what Rehearsal doesn't simulate
 - [x] The export-list test, `publint`, `attw` and `check-pack.ts` cover `/rehearsal`
-- [ ] After your approval in chat, `v1.0.0` is tagged and published with provenance, and the smoke script's quick start works from npm on Node 22, 24 and 26
+- [x] After your approval in chat, `v1.0.0` is tagged and published with provenance, and the smoke script's quick start works from npm on Node 22, 24 and 26
 
 Settled in T9 ([0039](decisions/0039-what-1-0-promises.md), answered in review, 2026-11-28):
 
@@ -562,14 +562,14 @@ Only after T9, and only if the milestone is otherwise done.
 
 ## Definition of done
 
-- [ ] T1 to T9 are complete.
-- [ ] `npm run lint`, `typecheck`, `test`, `test:integration`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright, `test:cluster`, `cluster-docker` and Rehearsal jobs.
-- [ ] Line coverage is at least 90% for `src/`.
-- [ ] There are no runtime dependencies, and no peer dependencies.
-- [ ] Everything outside `src/node/` builds with no Node types and imports no Node built-ins.
-- [ ] Every planted bug is found and shrunk, or shown harmless since a fix, and 1,000,000 seeds pass on the fixed code. (`gossip-backwards` is the one shown harmless: T7, [0043](decisions/0043-the-hunt-and-fencing.md).)
+- [x] T1 to T9 are complete.
+- [x] `npm run lint`, `typecheck`, `test`, `test:integration`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright, `test:cluster`, `cluster-docker` and Rehearsal jobs.
+- [x] Line coverage is at least 90% for `src/`.
+- [x] There are no runtime dependencies, and no peer dependencies.
+- [x] Everything outside `src/node/` builds with no Node types and imports no Node built-ins.
+- [x] Every planted bug is found and shrunk, or shown harmless since a fix, and 1,000,000 seeds pass on the fixed code. (`gossip-backwards` is the one shown harmless: T7, [0043](decisions/0043-the-hunt-and-fencing.md).)
 - [ ] `/rehearsal/` is live on the site.
-- [ ] `@kylewillett/troupe` 1.0.0 is on npm with provenance.
+- [x] `@kylewillett/troupe` 1.0.0 is on npm with provenance.
 
 ## Decision records
 

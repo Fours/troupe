@@ -1,6 +1,6 @@
 # 0039. What 1.0 promises: the export lists, open unions, and a replay line within its version
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-28
 - **Milestone:** 5
 
@@ -67,7 +67,9 @@ Nothing was removed or renamed. Every name on the lists is one a user needs, to 
 - **The TSDoc:** `test/tsdoc.test.ts` checks every export of every entry point, `/rehearsal` included, and every public member. With `/rehearsal` added, it failed on 123 fields until they were documented.
 - **Open frames:** `test/backstage-ui/store.test.ts` sends Backstage's store a frame type and an event type it doesn't know, and checks it skips both and carries on. Before the fix, it threw.
 - **Replay lines:** `test/rehearsal/rehearse.test.ts` checks that a line carries this version, that a line with no version still decodes and runs, and that one from another version names both versions when it doesn't reproduce. `test/version.test.ts` fails unless the version the core records is `package.json`'s.
-- **The release:** to be filled in once 1.0.0 is published, as 0024's and 0032's were: the release run, provenance, the tarball checks, and the smoke test on Node 22, 24 and 26.
+- **The release:** 1.0.0 was published on 2026-11-28 by [release run 46179819216](https://github.com/Fours/troupe/actions/runs/46179819216), first attempt, from the tag `v1.0.0` on `e88e752`. The run's seven CI jobs (`check` on Node 22, 24 and 26, `demo`, `cluster`, `cluster-docker` and `rehearsal`) passed before `publish` started. The publish step signed a provenance statement from GitHub Actions, and npm lists a SLSA v1 provenance attestation for 1.0.0. In an empty project, `npm audit signatures` after installing it reports a verified registry signature and a verified attestation.
+- **What ships:** `check-pack.ts`, `publint` and `attw` passed in CI and again in the publish job: 184 files, 409.7 kB packed, with `/rehearsal` resolving for ESM. Installed from npm, `/rehearsal` exports the five values its list expects, and `PROTOCOL` is 2.
+- **What users get:** `scripts/smoke-published.sh 1.0.0` installed 1.0.0 from npm into an empty folder on Node 22.23.5, 24.22.3 and 26.13.1. On each, the README's quick start printed `2` and its Rehearsal example printed `20 seeds, 0 failed`. npm's `latest` is 1.0.0.
 
 ## Consequences
 
