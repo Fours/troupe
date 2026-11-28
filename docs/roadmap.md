@@ -39,6 +39,7 @@ These names come from the theatre, for parts of the project:
 - **Rehearsal:** the deterministic simulation harness (milestone 5).
 - **Backstage:** the visual inspector (milestone 3).
 - **Understudy:** a standby or failover for sharded entities (milestone 4, if it's built).
+- **Audition:** coding agents trying Troupe from the npm package alone (milestone 6).
 
 ## Milestones
 
@@ -49,6 +50,7 @@ These names come from the theatre, for parts of the project:
 | 3 | Backstage inspector, a demo app, and a public demo site. First npm release | **Yes: first portfolio point** |
 | 4 | Multi-node: serialization, remoting, membership, cluster sharding with Postgres leases | Yes |
 | 5 | Rehearsal: deterministic simulation testing with fault injection | Yes |
+| 6 | Hardening: the API's shape, mutation testing, and Audition | Yes: a patch or minor release |
 
 Stopping after milestone 3 still leaves a complete project. Milestones 4 and 5 are a bonus, not a requirement.
 
@@ -138,6 +140,20 @@ Scope:
 This milestone is why every source of time, randomness and I/O is injected from milestone 1 on.
 
 Spec: [milestone-5.md](milestone-5.md).
+
+### 6. Hardening: the API's shape, mutation testing, and Audition
+
+**Outcome:** what 1.0 promises is checked, not just written down. A committed report of the public API, checked in CI, makes a changed signature a reviewed commit. Mutation testing checks the invariants Rehearsal trusts and the actor core it reaches least. Coding agents with only the npm package try real tasks, and what they get wrong becomes TSDoc examples, warnings and a guide for agents. No new runtime features.
+
+Scope:
+
+- An API report per entry point, checked in CI
+- Stryker on the invariants and the actor core
+- Rehearsal's most complex functions split up, under a lint limit, drawing the same plans
+- Audition: tasks with hidden checks, two rounds, and the fixes between them
+- `llms.txt`, on the site and in the package
+
+Spec: [milestone-6.md](milestone-6.md).
 
 ## Later ideas (unscheduled)
 
