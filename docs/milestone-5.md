@@ -549,7 +549,7 @@ Settled in T9 ([0039](decisions/0039-what-1-0-promises.md), answered in review, 
 - **Replay lines are promised within one version.** A line now carries the version that recorded it, `src/version.ts`, which a test keeps equal to `package.json`'s. When a line from another version doesn't reproduce, `replay` names both versions. The planted bugs' lines, from before 1.0, have no version and still reproduce.
 - **The README's Rehearsal example is a bank:** three accounts on three nodes and a web client, under every fault group, with the built-in invariants and one of its own. `test/readme.test.ts` typechecks the section as a user's code and runs it against `src/`. `smoke-published.sh` runs it from npm, and it printed `20 seeds, 0 failed` from a tarball on Node 22, 24 and 26. Breaking the example's deposit fails its own invariant, and breaking its `kept` fails `acknowledgedWritesKept`.
 - **The README's split-brain line was out of date.** It still said there was no strategy. It now says what keep the majority does (0042).
-- `/rehearsal/` going live on the site needs `npm run deploy` with your AWS credentials.
+- `/rehearsal/` went live on the site with `npm run deploy` after the release.
 
 ## Stretch goals
 
@@ -568,7 +568,7 @@ Only after T9, and only if the milestone is otherwise done.
 - [x] There are no runtime dependencies, and no peer dependencies.
 - [x] Everything outside `src/node/` builds with no Node types and imports no Node built-ins.
 - [x] Every planted bug is found and shrunk, or shown harmless since a fix, and 1,000,000 seeds pass on the fixed code. (`gossip-backwards` is the one shown harmless: T7, [0043](decisions/0043-the-hunt-and-fencing.md).)
-- [ ] `/rehearsal/` is live on the site.
+- [x] `/rehearsal/` is live on the site.
 - [x] `@kylewillett/troupe` 1.0.0 is on npm with provenance.
 
 ## Decision records
