@@ -36,7 +36,9 @@ describe('Audition checks', () => {
     }
   });
 
-  describe.each(TASKS)('%s', (task) => {
+  // Task 5's check rehearses 25 seeds and shrinks the failures, which takes about a second, and
+  // more than Vitest's default 5 s under coverage on CI's runners.
+  describe.each(TASKS)('%s', { timeout: 60_000 }, (task) => {
     it('passes on the reference solution', async () => {
       const check = await load(task);
       await check.check(await solution('reference', task, check.entry));
