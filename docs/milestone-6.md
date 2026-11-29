@@ -113,7 +113,7 @@ Do these in order. Each one ends with passing tests.
 | T3. Splitting Rehearsal's complex functions | Done | db8c633 |
 | T4. Audition, round one | Done | 0920478 |
 | T5. The fixes, the guide for agents, and round two | Done | 541be7b |
-| T6. Release | Not started | |
+| T6. Release | Done | 9429f23 |
 
 ### T1. The API report
 
@@ -198,9 +198,11 @@ Round two ran on 9eb1bc9, the fixes and `llms.txt` committed first so the record
 
 **Done when:**
 
-- [ ] The changelog lists every change, and any line removed or changed in an API report has a reason
-- [ ] After your approval in chat, the version is tagged and published with provenance, and the smoke script works from npm on Node 22, 24 and 26
-- [ ] `troupe.kylewillett.com/llms.txt` is live
+- [x] The changelog lists every change, and any line removed or changed in an API report has a reason
+- [x] After your approval in chat, the version is tagged and published with provenance, and the smoke script works from npm on Node 22, 24 and 26
+- [x] `troupe.kylewillett.com/llms.txt` is live
+
+1.2.0 went out from 9429f23 on 2026-11-29, a minor for 0050's `SetupContext.scheduler` and `Violation.expected`. The API reports only gained lines since 1.1.0, so the changelog had no removed or changed line to give a reason for. The release workflow published it with provenance, and the smoke script passed from npm on Node 22, 24 and 26. The deploy's `llms.txt` matched the repo's byte for byte.
 
 ## Stretch goals
 
@@ -212,13 +214,13 @@ Only after T6, and only if the milestone is otherwise done.
 
 ## Definition of done
 
-- [ ] T1 to T6 are complete.
-- [ ] `npm run lint`, `typecheck`, `test`, `test:integration`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright, `test:cluster`, `cluster-docker` and Rehearsal jobs.
-- [ ] Line coverage is at least 90% for `src/`.
-- [ ] There are no runtime dependencies, and no peer dependencies.
-- [ ] Everything outside `src/node/` builds with no Node types and imports no Node built-ins.
-- [ ] The API report, the mutation scores and both Audition rounds are in the repo.
-- [ ] The release is on npm with provenance, and `llms.txt` is live on the site.
+- [x] T1 to T6 are complete.
+- [x] `npm run lint`, `typecheck`, `test`, `test:integration`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright, `test:cluster`, `cluster-docker` and Rehearsal jobs.
+- [x] Line coverage is at least 90% for `src/`.
+- [x] There are no runtime dependencies, and no peer dependencies.
+- [x] Everything outside `src/node/` builds with no Node types and imports no Node built-ins.
+- [x] The API report, the mutation scores and both Audition rounds are in the repo.
+- [x] The release is on npm with provenance, and `llms.txt` is live on the site.
 
 ## Decision records
 

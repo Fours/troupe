@@ -18,7 +18,7 @@ Troupe is an actor framework for TypeScript, in the spirit of Akka. It has typed
 | 3 | Backstage inspector, demo app and site, first npm release | Done — [spec](docs/milestone-3.md) |
 | 4 | Multi-node: remoting, membership, cluster sharding | Done — [spec](docs/milestone-4.md) |
 | 5 | Rehearsal: deterministic simulation testing | Done — [spec](docs/milestone-5.md) |
-| 6 | Hardening: the API's shape, mutation testing, and Audition | In progress — [spec](docs/milestone-6.md) |
+| 6 | Hardening: the API's shape, mutation testing, and Audition | Done — [spec](docs/milestone-6.md) |
 
 ## Stack
 
