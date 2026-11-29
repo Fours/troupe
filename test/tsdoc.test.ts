@@ -1,22 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
+import { ENTRY_POINTS } from '../scripts/entry-points.ts';
 import { exportsOf, program, root } from './helpers/exports.js';
 
-const ENTRIES = [
-  `${root}src/index.ts`,
-  `${root}src/testkit/index.ts`,
-  `${root}src/persistence/index.ts`,
-  `${root}src/node/sqlite/index.ts`,
-  `${root}src/persistence/postgres/index.ts`,
-  `${root}src/backstage/index.ts`,
-  // /backstage/ui's declarations, which the build ships as its index.d.ts (decision 0045).
-  `${root}backstage/src/ui-api.ts`,
-  `${root}src/node/backstage/index.ts`,
-  `${root}src/cluster/index.ts`,
-  `${root}src/cluster/postgres/index.ts`,
-  `${root}src/node/cluster/index.ts`,
-  `${root}src/rehearsal/index.ts`,
-];
+// Each entry point's source; /backstage/ui's is ui-api.ts, which the build ships as its
+// index.d.ts (decision 0045).
+const ENTRIES = ENTRY_POINTS.map((entry) => `${root}${entry.source}`);
 
 function documented(symbol: ts.Symbol, checker: ts.TypeChecker): boolean {
   return (

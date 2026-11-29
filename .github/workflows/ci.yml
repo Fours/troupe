@@ -50,6 +50,7 @@ jobs:
       - run: npm run build
       # What npm users get: only dist/, the README, the licence and the changelog ship, with every
       # entry point, the table SQL and the Backstage UI, and no dependencies (scripts/check-pack.ts);
+      # every entry point's declarations match its report in docs/api/ (scripts/api.ts, 0046);
       # package.json and its exports are valid (publint); and every entry point's types resolve
       # for ESM consumers (attw).
       - run: npm run check:package

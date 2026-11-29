@@ -65,7 +65,10 @@ type Wire<E> = E extends unknown
   ? { readonly [K in keyof E]: unknown extends E[K] ? WireValue : E[K] }
   : never;
 
-/** A {@link SystemEvent} with what it carries (messages, errors) encoded as {@link WireValue}s. */
+/**
+ * A `SystemEvent`, the main entry point's, with what it carries (messages, errors) encoded as
+ * {@link WireValue}s.
+ */
 export type WireEvent = Wire<SystemEvent>;
 
 /** One member of a cluster, as the node a source is attached to sees it. */

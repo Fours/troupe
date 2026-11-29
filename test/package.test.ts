@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ENTRY_POINTS } from '../scripts/entry-points.ts';
 import { exportsOf, program, root } from './helpers/exports.js';
 
 // The public API, as the milestone 1 spec lists it under T6, plus the JSON check events and
@@ -206,7 +207,26 @@ const REHEARSAL_TYPES = [
 // The milestone 4 spec's TCP transport.
 const TCP_VALUES = ['tcpTransport'];
 const TCP_TYPES = ['TcpTransportOptions'];
-const ENTRY_POINTS = [
+// Each entry point's exports, values and types, by specifier: what 1.0 promises (0039).
+const EXPECTED: Record<string, { values: readonly string[]; types: readonly string[] }> = {
+  '@kylewillett/troupe': { values: MAIN_VALUES, types: MAIN_TYPES },
+  '@kylewillett/troupe/testkit': { values: TESTKIT_VALUES, types: TESTKIT_TYPES },
+  '@kylewillett/troupe/persistence': { values: PERSISTENCE_VALUES, types: PERSISTENCE_TYPES },
+  '@kylewillett/troupe/persistence/sqlite': { values: SQLITE_VALUES, types: SQLITE_TYPES },
+  '@kylewillett/troupe/persistence/postgres': { values: POSTGRES_VALUES, types: POSTGRES_TYPES },
+  '@kylewillett/troupe/backstage': { values: BACKSTAGE_VALUES, types: BACKSTAGE_TYPES },
+  '@kylewillett/troupe/backstage/ui': { values: UI_VALUES, types: UI_TYPES },
+  '@kylewillett/troupe/backstage/server': { values: SERVER_VALUES, types: SERVER_TYPES },
+  '@kylewillett/troupe/cluster': { values: CLUSTER_VALUES, types: CLUSTER_TYPES },
+  '@kylewillett/troupe/cluster/postgres': {
+    values: CLUSTER_POSTGRES_VALUES,
+    types: CLUSTER_POSTGRES_TYPES,
+  },
+  '@kylewillett/troupe/cluster/tcp': { values: TCP_VALUES, types: TCP_TYPES },
+  '@kylewillett/troupe/rehearsal': { values: REHEARSAL_VALUES, types: REHEARSAL_TYPES },
+};
+// The entry points of milestones 1 and 2, which later ones must not be loaded by.
+const EARLY_ENTRY_POINTS = [
   '@kylewillett/troupe',
   '@kylewillett/troupe/testkit',
   '@kylewillett/troupe/persistence',
@@ -246,126 +266,41 @@ describe('the built package', () => {
     execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'pipe' });
   }, 60_000);
 
+  it('expects exports for exactly the shared list’s entry points', () => {
+    expect(sorted(Object.keys(EXPECTED))).toEqual(sorted(ENTRY_POINTS.map((e) => e.specifier)));
+  });
+
   it('loads every entry point by name, with exactly the spec’s runtime exports', () => {
     // A separate Node process resolves the package through its own exports map, as a user would.
+    const specifiers = ENTRY_POINTS.map((e) => e.specifier);
     const script = `
-      const main = await import('@kylewillett/troupe');
-      const testkit = await import('@kylewillett/troupe/testkit');
-      const persistence = await import('@kylewillett/troupe/persistence');
-      const sqlite = await import('@kylewillett/troupe/persistence/sqlite');
-      const postgres = await import('@kylewillett/troupe/persistence/postgres');
-      const backstage = await import('@kylewillett/troupe/backstage');
-      const ui = await import('@kylewillett/troupe/backstage/ui');
-      const server = await import('@kylewillett/troupe/backstage/server');
-      const cluster = await import('@kylewillett/troupe/cluster');
-      const tcp = await import('@kylewillett/troupe/cluster/tcp');
-      const clusterPostgres = await import('@kylewillett/troupe/cluster/postgres');
-      const rehearsal = await import('@kylewillett/troupe/rehearsal');
-      console.log(JSON.stringify({
-        main: Object.keys(main),
-        testkit: Object.keys(testkit),
-        persistence: Object.keys(persistence),
-        sqlite: Object.keys(sqlite),
-        postgres: Object.keys(postgres),
-        backstage: Object.keys(backstage),
-        ui: Object.keys(ui),
-        server: Object.keys(server),
-        cluster: Object.keys(cluster),
-        tcp: Object.keys(tcp),
-        clusterPostgres: Object.keys(clusterPostgres),
-        rehearsal: Object.keys(rehearsal),
-      }));
+      const loaded = {};
+      for (const specifier of ${JSON.stringify(specifiers)}) {
+        loaded[specifier] = Object.keys(await import(specifier));
+      }
+      console.log(JSON.stringify(loaded));
     `;
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: root,
       encoding: 'utf8',
     });
-    const loaded = JSON.parse(out) as Record<
-      | 'main'
-      | 'testkit'
-      | 'persistence'
-      | 'sqlite'
-      | 'postgres'
-      | 'backstage'
-      | 'ui'
-      | 'server'
-      | 'cluster'
-      | 'tcp'
-      | 'clusterPostgres'
-      | 'rehearsal',
-      string[]
-    >;
-    expect(sorted(loaded.main)).toEqual(sorted(MAIN_VALUES));
-    expect(sorted(loaded.testkit)).toEqual(sorted(TESTKIT_VALUES));
-    expect(sorted(loaded.persistence)).toEqual(sorted(PERSISTENCE_VALUES));
-    expect(sorted(loaded.sqlite)).toEqual(sorted(SQLITE_VALUES));
-    expect(sorted(loaded.postgres)).toEqual(sorted(POSTGRES_VALUES));
-    expect(sorted(loaded.backstage)).toEqual(sorted(BACKSTAGE_VALUES));
-    expect(sorted(loaded.ui)).toEqual(sorted(UI_VALUES));
-    expect(sorted(loaded.server)).toEqual(sorted(SERVER_VALUES));
-    expect(sorted(loaded.cluster)).toEqual(sorted(CLUSTER_VALUES));
-    expect(sorted(loaded.tcp)).toEqual(sorted(TCP_VALUES));
-    expect(sorted(loaded.clusterPostgres)).toEqual(sorted(CLUSTER_POSTGRES_VALUES));
-    expect(sorted(loaded.rehearsal)).toEqual(sorted(REHEARSAL_VALUES));
+    const loaded = JSON.parse(out) as Record<string, string[]>;
+    for (const specifier of specifiers) {
+      expect(sorted(loaded[specifier] ?? []), specifier).toEqual(
+        sorted(EXPECTED[specifier]?.values ?? []),
+      );
+    }
   });
 
   it('declares exactly the spec’s names, types included', () => {
-    const main = `${root}dist/index.d.ts`;
-    const testkit = `${root}dist/testkit/index.d.ts`;
-    const persistence = `${root}dist/persistence/index.d.ts`;
-    const sqlite = `${root}dist/node/sqlite/index.d.ts`;
-    const postgres = `${root}dist/persistence/postgres/index.d.ts`;
-    const backstage = `${root}dist/backstage/index.d.ts`;
-    const ui = `${root}dist/backstage/ui/index.d.ts`;
-    const server = `${root}dist/node/backstage/index.d.ts`;
-    const cluster = `${root}dist/cluster/index.d.ts`;
-    const tcp = `${root}dist/node/cluster/index.d.ts`;
-    const clusterPostgres = `${root}dist/cluster/postgres/index.d.ts`;
-    const rehearsal = `${root}dist/rehearsal/index.d.ts`;
-    const prog = program([
-      main,
-      testkit,
-      persistence,
-      sqlite,
-      postgres,
-      backstage,
-      ui,
-      server,
-      cluster,
-      tcp,
-      clusterPostgres,
-      rehearsal,
-    ]);
-    expect(sorted(exportsOf(prog, main).keys())).toEqual(sorted([...MAIN_VALUES, ...MAIN_TYPES]));
-    expect(sorted(exportsOf(prog, testkit).keys())).toEqual(
-      sorted([...TESTKIT_VALUES, ...TESTKIT_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, persistence).keys())).toEqual(
-      sorted([...PERSISTENCE_VALUES, ...PERSISTENCE_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, sqlite).keys())).toEqual(
-      sorted([...SQLITE_VALUES, ...SQLITE_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, postgres).keys())).toEqual(
-      sorted([...POSTGRES_VALUES, ...POSTGRES_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, backstage).keys())).toEqual(
-      sorted([...BACKSTAGE_VALUES, ...BACKSTAGE_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, ui).keys())).toEqual(sorted([...UI_VALUES, ...UI_TYPES]));
-    expect(sorted(exportsOf(prog, server).keys())).toEqual(
-      sorted([...SERVER_VALUES, ...SERVER_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, cluster).keys())).toEqual(
-      sorted([...CLUSTER_VALUES, ...CLUSTER_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, tcp).keys())).toEqual(sorted([...TCP_VALUES, ...TCP_TYPES]));
-    expect(sorted(exportsOf(prog, clusterPostgres).keys())).toEqual(
-      sorted([...CLUSTER_POSTGRES_VALUES, ...CLUSTER_POSTGRES_TYPES]),
-    );
-    expect(sorted(exportsOf(prog, rehearsal).keys())).toEqual(
-      sorted([...REHEARSAL_VALUES, ...REHEARSAL_TYPES]),
-    );
+    const files = ENTRY_POINTS.map((e) => `${root}${e.types}`);
+    const prog = program(files);
+    for (const entry of ENTRY_POINTS) {
+      const expected = EXPECTED[entry.specifier];
+      expect(sorted(exportsOf(prog, `${root}${entry.types}`).keys()), entry.specifier).toEqual(
+        sorted([...(expected?.values ?? []), ...(expected?.types ?? [])]),
+      );
+    }
   });
 
   it('loads /rehearsal from dist/ alone, never a Node built-in', () => {
@@ -485,7 +420,7 @@ describe('the built package', () => {
   });
 
   it('loads /backstage from no other entry point', () => {
-    for (const specifier of ENTRY_POINTS) {
+    for (const specifier of EARLY_ENTRY_POINTS) {
       const loaded = loadedBy(specifier);
       // The check only means something if the hook saw the entry point's own modules.
       expect(loaded.length, specifier).toBeGreaterThan(1);
@@ -514,7 +449,7 @@ describe('the built package', () => {
 
   it('loads /backstage/ui and React from no other entry point', () => {
     for (const specifier of [
-      ...ENTRY_POINTS,
+      ...EARLY_ENTRY_POINTS,
       '@kylewillett/troupe/backstage',
       '@kylewillett/troupe/backstage/server',
       '@kylewillett/troupe/cluster',
@@ -542,7 +477,7 @@ describe('the built package', () => {
   });
 
   it('loads node:http and /backstage/server from no other entry point', () => {
-    for (const specifier of [...ENTRY_POINTS, '@kylewillett/troupe/backstage']) {
+    for (const specifier of [...EARLY_ENTRY_POINTS, '@kylewillett/troupe/backstage']) {
       const loaded = loadedBy(specifier);
       expect(loaded, specifier).not.toContain('node:http');
       expect(
@@ -564,7 +499,7 @@ describe('the built package', () => {
   });
 
   it('loads /cluster/tcp from no other entry point, and node:net from none that runs anywhere', () => {
-    for (const specifier of [...ENTRY_POINTS, '@kylewillett/troupe/backstage/server']) {
+    for (const specifier of [...EARLY_ENTRY_POINTS, '@kylewillett/troupe/backstage/server']) {
       const loaded = loadedBy(specifier);
       expect(
         loaded.filter((url) => url.includes('/dist/node/cluster/')),

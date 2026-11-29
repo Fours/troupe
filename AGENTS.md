@@ -18,7 +18,7 @@ Troupe is an actor framework for TypeScript, in the spirit of Akka. It has typed
 | 3 | Backstage inspector, demo app and site, first npm release | Done — [spec](docs/milestone-3.md) |
 | 4 | Multi-node: remoting, membership, cluster sharding | Done — [spec](docs/milestone-4.md) |
 | 5 | Rehearsal: deterministic simulation testing | Done — [spec](docs/milestone-5.md) |
-| 6 | Hardening: the API's shape, mutation testing, and Audition | Not started — [spec](docs/milestone-6.md) |
+| 6 | Hardening: the API's shape, mutation testing, and Audition | In progress — [spec](docs/milestone-6.md) |
 
 ## Stack
 
@@ -54,7 +54,9 @@ npm run demo:dev    # the demo site on Vite's dev server; demo:build builds it i
 npm run example:backstage  # opening night in Node with serveBackstage; prints the URL
 npm run test:e2e    # builds the package and the demo, then Playwright in Chromium
                     # (npx playwright install chromium)
-npm run check:package  # after build, from a clean dist/: the tarball, publint and attw
+npm run check:package  # after build, from a clean dist/: the tarball, the API reports, publint
+                       # and attw
+npm run api         # builds, then rewrites the API reports in docs/api/ (0046)
 scripts/smoke-published.sh [version|tgz]  # the README's quick start and Rehearsal example from npm,
                                           # in Docker, on Node 22, 24 and 26
 npm run deploy      # the demo site to troupe.kylewillett.com; needs AWS, see DEPLOY.md
@@ -169,7 +171,9 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     cluster/shard-store-contract.ts the shard stores';
                     node/ tests the Node-only backends, lint.test.ts the lint config's boundaries,
                     readme.test.ts typechecks and runs the README's Rehearsal section against src/,
-                    and package.test.ts the export lists that 1.0 promises (0039)
+                    package.test.ts the export lists that 1.0 promises (0039), and api.test.ts
+                    the API reports: the entry point list against package.json, and the check
+                    failing on a changed shape, on a build of the core of its own (0046)
                     integration/ needs Postgres: its own Vitest project, run by test:integration
                     demo/ tests the demo's domain on the testkit and its driven clock, festival
                     night's on its in-memory cluster, festival night rehearsed (rehearsal.test.ts,
@@ -230,6 +234,8 @@ examples/           runnable examples, run by Node with type stripping, against 
                     in plain words, narrate.ts from `docker compose logs`, and the Dockerfile
                     builds the image docker-compose.cluster.yml runs
 scripts/            run by Node with type stripping: write-sql.ts ships table SQL in dist/,
+                    entry-points.ts lists the twelve entry points once, api.ts writes and checks
+                    the API reports from dist/ with API Extractor (0046),
                     check-pack.ts checks the tarball, check-release-tag.ts the release tag,
                     cluster-smoke.ts the Docker Compose demo,
                     rehearse.ts npm run rehearse, across worker processes,
@@ -244,7 +250,7 @@ bench/              the benchmark (0019), run by Node with type stripping agains
                     go in bench/results/ (ignored) or, for a recorded run, docs/decisions/data/.
                     cluster.ts has the cluster rows: the bench joins bench/peer.ts, or three
                     examples/cluster/ nodes, as a node that only routes
-docs/               roadmap, milestone specs, decision records
+docs/               roadmap, milestone specs, decision records, and api/, the API reports (0046)
 ```
 
 ## Rules that must hold
@@ -258,6 +264,8 @@ docs/               roadmap, milestone specs, decision records
 - Event listeners and loggers can never break an actor: catch, log, carry on.
 - Invalid options and names throw when they're passed in, never later.
 - Don't add runtime dependencies. Drivers for later milestones are optional peer dependencies, imported only from their own entry point.
+- **The API reports change only on purpose** ([0046](docs/decisions/0046-the-api-is-a-committed-report.md)). `docs/api/` holds each entry point's declarations, and `check:package` fails when the build's differ. A commit that means to change the API runs `npm run api` and commits the reports with the code. A line removed or changed in a report outside a major version needs a reason in the changelog. Never regenerate the reports just to make the check pass.
+- A new entry point goes in `scripts/entry-points.ts`, which `package.json`'s exports, the export lists, the TSDoc test and the API reports are all checked against.
 
 ## Tests
 

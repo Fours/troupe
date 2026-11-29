@@ -15,6 +15,7 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
 }
 
 // A type-only namespace, as the spec declares it, so library types stay assignable to this copy.
+/** The types that make up the Standard Schema interface: its properties, results and issues. */
 // eslint-disable-next-line @typescript-eslint/no-namespace
 export declare namespace StandardSchemaV1 {
   /** The Standard Schema properties interface. */

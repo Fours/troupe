@@ -108,7 +108,7 @@ Do these in order. Each one ends with passing tests.
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. The API report | Not started | |
+| T1. The API report | Done | |
 | T2. Mutation testing | Not started | |
 | T3. Splitting Rehearsal's complex functions | Not started | |
 | T4. Audition, round one | Not started | |
@@ -125,10 +125,10 @@ Write [0046](#decision-records).
 
 **Done when:**
 
-- [ ] Each of the twelve entry points has a report in `docs/api/`, and a test fails if an entry point on `test/package.test.ts`'s list has no config
-- [ ] Making an optional field required, changing a parameter's type, or removing an export makes `check:package` fail, and each is shown failing once
-- [ ] Changing only a TSDoc comment's wording doesn't fail it, or the record says why it does
-- [ ] CI runs the check
+- [x] Each of the twelve entry points has a report in `docs/api/`, and a test fails if an entry point on `test/package.test.ts`'s list has no config
+- [x] Making an optional field required, changing a parameter's type, or removing an export makes `check:package` fail, and each is shown failing once
+- [x] Changing only a TSDoc comment's wording doesn't fail it, or the record says why it does
+- [x] CI runs the check
 
 ### T2. Mutation testing
 

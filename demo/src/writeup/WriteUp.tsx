@@ -810,8 +810,10 @@ export function WriteUp({ data }: { data: WriteupData }) {
               list of exports. A minor version can still add an event type, a dead-letter reason or
               a kind of fault, so code that switches over them keeps a default. A seed’s run is
               promised only on the version that recorded it, since every fix to the cluster changes
-              what a seed does <Record id="0039" />. After that, the roadmap’s later ideas, none of
-              them scheduled:
+              what a seed does <Record id="0039" />. The shape of that promise is written down too:
+              each entry point’s declarations are in a report in the repository, and CI fails when
+              the build’s differ from it, so a changed signature is a commit someone meant{' '}
+              <Record id="0046" />. After that, the roadmap’s later ideas, none of them scheduled:
             </p>
             <ul className="wu-list">
               <li>A dispatcher on worker threads, for actors that are heavy on CPU.</li>
