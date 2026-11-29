@@ -52,8 +52,9 @@ That runs [`scripts/deploy.sh`](scripts/deploy.sh), which:
 
 1. **Builds** the site (`npm run demo:build` → `demo/dist/`).
 2. **Syncs assets** to `s3://kylewillett.com/troupe/` with a 1-year immutable cache. Their names are content-hashed, so they can be cached forever. `--delete` prunes old bundles.
-3. **Uploads the HTML pages**, `index.html`, `how-it-works/index.html`, `cluster/index.html` and `rehearsal/index.html`, with `Cache-Control: no-cache`, so a new deploy is picked up immediately. They're the only files whose names never change.
-4. **Invalidates CloudFront** (`/*`) so edge caches serve the new pages.
+3. **Uploads the brand files** from `brand/` (`favicon.svg`, `apple-touch-icon.png` and the `troupe-*` logos) with a 1-day cache, since their names never change.
+4. **Uploads the HTML pages**, `index.html`, `how-it-works/index.html`, `cluster/index.html` and `rehearsal/index.html`, with `Cache-Control: no-cache`, so a new deploy is picked up immediately.
+5. **Invalidates CloudFront** (`/*`) so edge caches serve the new pages.
 
 Then run the Playwright suite against the live site. Only the Node server's tests are left out, since there's no Node server beside a static site:
 

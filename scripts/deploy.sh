@@ -53,17 +53,31 @@ echo "==> Building (npm run demo:build)..."
 npm run demo:build
 
 # ---- Upload ----------------------------------------------------------------
-# 1) Everything except the HTML pages: content-hashed filenames, cache forever.
-#    --delete removes stale objects (old bundles) under the prefix.
+# 1) Everything except the HTML pages and the brand files: content-hashed filenames, cache
+#    forever. --delete removes stale objects (old bundles) under the prefix.
 echo "==> Syncing assets to ${DEST}/ (immutable, 1y cache)..."
 aws s3 sync "${DIST}/" "${DEST}/" \
   --region "$REGION" \
   --delete \
   --exclude "*.html" \
+  --exclude "favicon.svg" \
+  --exclude "apple-touch-icon.png" \
+  --exclude "troupe-*" \
   --cache-control "public, max-age=31536000, immutable"
 
-# 2) The pages (index.html and each page's folder's index.html): no caching, so a new deploy is picked
-#    up immediately. They're the only files whose names never change.
+# 2) The brand files from brand/ (the favicon, touch icon and logos): their names never change,
+#    so a day's cache, not forever.
+echo "==> Uploading brand files (1 day cache)..."
+aws s3 sync "${DIST}/" "${DEST}/" \
+  --region "$REGION" \
+  --exclude "*" \
+  --include "favicon.svg" \
+  --include "apple-touch-icon.png" \
+  --include "troupe-*" \
+  --cache-control "public, max-age=86400"
+
+# 3) The pages (index.html and each page's folder's index.html): no caching, so a new deploy is picked
+#    up immediately.
 echo "==> Uploading HTML pages (no-cache)..."
 aws s3 sync "${DIST}/" "${DEST}/" \
   --region "$REGION" \
