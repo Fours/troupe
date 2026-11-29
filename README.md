@@ -1,4 +1,9 @@
-# Troupe
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Fours/troupe/main/brand/troupe-logo-dark.svg" />
+    <img src="https://raw.githubusercontent.com/Fours/troupe/main/brand/troupe-logo.svg" alt="Troupe" width="240" height="61" />
+  </picture>
+</h1>
 
 Typed actors for TypeScript, in the spirit of Akka: hierarchies, supervision, `ask`, timers, a testkit that runs on virtual time, and event-sourced persistent actors on an in-memory, SQLite or Postgres journal, cluster sharding across Node processes, with at most one live instance of each entity, and Rehearsal, which tests a whole cluster under faults in one process, a thousand seeded runs at a time.
 

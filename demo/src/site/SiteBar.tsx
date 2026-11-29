@@ -1,5 +1,6 @@
 // The bar every page shares: the project's name, the pages, and GitHub and npm.
 import { NPM_URL, REPO_URL } from './links.ts';
+import { Logo } from './Logo.tsx';
 import './site.css';
 
 /** Each page's folder under the site's root, and its label. */
@@ -23,7 +24,7 @@ export function SiteBar({ page }: { page: Page }) {
   return (
     <header className="site-bar">
       <a className="brand" href={href('demo')}>
-        Troupe
+        <Logo className="brand-logo" />
       </a>
       <nav aria-label="Site">
         {(Object.keys(PAGES) as Page[]).map((to) => (

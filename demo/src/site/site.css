@@ -1,13 +1,18 @@
-/* What both pages share: the colour tokens, the base styles and the site bar. */
+/* What every page shares: the colour tokens, the base styles and the site bar. The colours are
+   Troupe's brand (docs/brand.md): ink, paper and signal. Signal fills the marks; as text
+   on white it's too light (3.1:1), so links and outlines use --accent, a deeper signal (5.2:1), and
+   buttons --button, signal darkened just enough for white text (4.8:1), in light and dark. */
 
 :root {
   --bg: #ffffff;
-  --fg: #1c1b22;
-  --muted: #5d5b66;
-  --line: #e3e1ea;
-  --accent: #7a2e3a;
-  --accent-fg: #ffffff;
-  --pressed: #f3e6e8;
+  --fg: #0f1115;
+  --muted: #5b5f68;
+  --line: #e2e1dc;
+  --accent: #c2410c;
+  --signal: #ff5a36;
+  --button: #d33a17;
+  --on-button: #ffffff;
+  --pressed: #fff0ea;
   --error: #b3261e;
   color-scheme: light dark;
   font-family:
@@ -20,13 +25,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #17161c;
-    --fg: #ecebf1;
-    --muted: #a3a1ad;
-    --line: #2f2d38;
-    --accent: #d77a88;
-    --accent-fg: #17161c;
-    --pressed: #3a2328;
+    --bg: #0f1115;
+    --fg: #f5f4ef;
+    --muted: #9ca0a8;
+    --line: #2a2d33;
+    --accent: #ff5a36;
+    --pressed: #3d1e15;
     --error: #f2b8b5;
   }
 }
@@ -48,18 +52,32 @@ a {
 .site-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0.25rem 1.25rem;
   max-width: 96rem;
   margin: 0 auto;
-  padding: 0.75rem 1rem;
+  padding: 1.125rem 1rem;
   border-bottom: 1px solid var(--line);
 }
 
 .site-bar .brand {
-  font-weight: 700;
+  display: flex;
   color: var(--fg);
-  text-decoration: none;
+}
+
+/* Well above the nav text, so the mark reads at a glance. */
+.brand-logo {
+  display: block;
+  height: 2.25rem;
+  width: auto;
+}
+
+.logo-signal {
+  fill: var(--signal);
+}
+
+.logo-signal-stroke {
+  stroke: var(--signal);
 }
 
 .site-bar nav {

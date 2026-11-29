@@ -66,9 +66,10 @@ h2 {
   font: inherit;
   padding: 0.4rem 0.9rem;
   border-radius: 0.4rem;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-fg);
+  border: 1px solid var(--button);
+  background: var(--button);
+  color: var(--on-button);
+  font-weight: 500;
   cursor: pointer;
 }
 

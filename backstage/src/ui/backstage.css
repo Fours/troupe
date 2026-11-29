@@ -1,24 +1,26 @@
 /* Backstage. Its own tokens, so it looks the same in the demo and served on its own. */
 .backstage {
   --bs-bg: #ffffff;
-  --bs-panel: #faf9fc;
-  --bs-fg: #1c1b22;
-  --bs-muted: #5d5b66;
-  --bs-line: #e3e1ea;
-  --bs-accent: #7a2e3a;
-  --bs-select: #f3e6e8;
+  --bs-panel: #fafaf8;
+  --bs-fg: #0f1115;
+  --bs-muted: #5b5f68;
+  --bs-line: #e2e1dc;
+  /* Troupe's signal (docs/brand.md), deepened for text on white. */
+  --bs-accent: #c2410c;
+  --bs-select: #fff0ea;
   --bs-changed: #f6dfa4;
   --bs-running: #2f7d4f;
   --bs-starting: #2b63b5;
-  --bs-restarting: #b86e00;
+  /* Yellower than the brand's orange, so a restart never reads as a selection. */
+  --bs-restarting: #a16207;
   --bs-stopped: #8f8c99;
   --bs-error: #b3261e;
-  --bs-bar: #c9768a;
-  --bs-flow: #7a2e3a;
+  --bs-bar: #ff5a36;
+  --bs-flow: #ff5a36;
   --bs-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   /* One colour per node in the cluster panel, by the number its address ends in. */
   --bs-node-0: #2b63b5;
-  --bs-node-1: #b4531c;
+  --bs-node-1: #b52e72;
   --bs-node-2: #2f7d4f;
   --bs-node-3: #8a3ea8;
   --bs-node-4: #a8770b;
@@ -41,23 +43,23 @@
 
 @media (prefers-color-scheme: dark) {
   .backstage {
-    --bs-bg: #17161c;
-    --bs-panel: #1e1d24;
-    --bs-fg: #ecebf1;
-    --bs-muted: #a3a1ad;
-    --bs-line: #2f2d38;
-    --bs-accent: #d77a88;
-    --bs-select: #3a2328;
+    --bs-bg: #0f1115;
+    --bs-panel: #171a1f;
+    --bs-fg: #f5f4ef;
+    --bs-muted: #9ca0a8;
+    --bs-line: #2a2d33;
+    --bs-accent: #ff5a36;
+    --bs-select: #3d1e15;
     --bs-changed: #5b4714;
     --bs-running: #6fcf97;
     --bs-starting: #8ab4f8;
     --bs-restarting: #f2b04c;
     --bs-stopped: #6d6a78;
     --bs-error: #f2b8b5;
-    --bs-bar: #b0566c;
-    --bs-flow: #e8a0ab;
+    --bs-bar: #ff5a36;
+    --bs-flow: #ff8a70;
     --bs-node-0: #8ab4f8;
-    --bs-node-1: #f29b6b;
+    --bs-node-1: #f08cbd;
     --bs-node-2: #6fcf97;
     --bs-node-3: #cf9be6;
     --bs-node-4: #e6c15c;

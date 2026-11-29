@@ -3,18 +3,18 @@
    surface; rows for comparison are hollow, so they never rely on color alone. */
 
 :root {
-  --series: #9a3b4a;
-  --whisker: #1c1b22;
-  --grid: #e3e1ea;
-  --code-bg: #f6f5f8;
+  --series: #ff5a36;
+  --whisker: #0f1115;
+  --grid: #e2e1dc;
+  --code-bg: #f5f4ef;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --series: #c96a79;
-    --whisker: #ecebf1;
-    --grid: #2f2d38;
-    --code-bg: #1f1e26;
+    --series: #ff5a36;
+    --whisker: #f5f4ef;
+    --grid: #2a2d33;
+    --code-bg: #181b20;
   }
 }
 

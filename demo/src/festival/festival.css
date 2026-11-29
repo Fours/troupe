@@ -66,9 +66,10 @@ h2 {
   font: inherit;
   padding: 0.4rem 0.9rem;
   border-radius: 0.4rem;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-fg);
+  border: 1px solid var(--button);
+  background: var(--button);
+  color: var(--on-button);
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -155,7 +156,7 @@ input:focus-visible {
 /* The cluster map: a card per node. The node colours match Backstage's cluster panel. */
 .cluster-map {
   --node-0: #2b63b5;
-  --node-1: #b4531c;
+  --node-1: #b52e72;
   --node-2: #2f7d4f;
   --node-3: #8a3ea8;
   --node-4: #a8770b;
@@ -171,7 +172,7 @@ input:focus-visible {
 @media (prefers-color-scheme: dark) {
   .cluster-map {
     --node-0: #8ab4f8;
-    --node-1: #f29b6b;
+    --node-1: #f08cbd;
     --node-2: #6fcf97;
     --node-3: #cf9be6;
     --node-4: #e6c15c;
@@ -313,9 +314,10 @@ input:focus-visible {
   font-size: 0.85rem;
   padding: 0.3rem 0.7rem;
   border-radius: 0.4rem;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-fg);
+  border: 1px solid var(--button);
+  background: var(--button);
+  color: var(--on-button);
+  font-weight: 500;
   cursor: pointer;
 }
 

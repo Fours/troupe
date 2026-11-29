@@ -34,6 +34,9 @@ function recordedData(name: string, files: readonly string[], load: () => unknow
 // runs happen in a worker of their own.
 export default defineConfig({
   root: here('.'),
+  // The logo, favicon and touch icon, served as they are at the site's root, where the README's
+  // logo also points.
+  publicDir: here('../brand'),
   plugins: [
     react(),
     recordedData('writeup-data', SOURCE_FILES, loadWriteupData),

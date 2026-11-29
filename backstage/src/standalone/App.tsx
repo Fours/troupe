@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { httpClient, type ConnectionStatus } from '../http-client.ts';
 import { Backstage } from '../ui/Backstage.tsx';
+import { Mark } from './Mark.tsx';
 
 const STATUS: Record<ConnectionStatus, string> = {
   connecting: 'Connecting…',
@@ -18,7 +19,10 @@ export function App() {
   return (
     <main>
       <header className="bar">
-        <h1>Backstage</h1>
+        <h1>
+          <Mark />
+          Backstage
+        </h1>
         <p role="status" className={`status status-${status}`}>
           {STATUS[status]}
         </p>
