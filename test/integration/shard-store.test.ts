@@ -29,9 +29,11 @@ async function elapse(ms: number): Promise<void> {
 }
 
 shardStoreContract('postgres', {
-  // Real time passes between round trips, so the contract's times need room: a TTL of 500 ms,
-  // checked 200 ms inside it or 50 ms past it.
-  unitMs: 50,
+  // Real time passes between round trips, so the contract's times need room: a TTL of 1 s, checked
+  // 400 ms inside it or 100 ms past it. At 50 ms a unit, the 200 ms inside it wasn't enough on CI,
+  // where the integration files share one server at once: four recent runs saw a lease its holder
+  // had just extended taken by another, when two round trips took more than 200 ms.
+  unitMs: 100,
   create: async () => ({ store: await fresh(), elapse }),
 });
 

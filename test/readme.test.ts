@@ -66,7 +66,9 @@ describe('the README’s Rehearsal section', () => {
     expect(code[1]).toContain('await replay(bank');
   });
 
-  it('typechecks, with the editor config’s strict options', () => {
+  // Building the program takes a third of a second alone, and more than Vitest's default 5 s on
+  // CI's runners, where it shares the CPU with the rest of the suite.
+  it('typechecks, with the editor config’s strict options', { timeout: 30_000 }, () => {
     expect(typecheck(written)).toEqual([]);
   });
 
