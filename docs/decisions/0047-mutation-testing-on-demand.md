@@ -117,7 +117,7 @@ Before is the first run, with static mutants skipped: 3 in the invariants and 18
 - **`orderPerPair` reported a false violation when one client sent one message twice.** Both sends' first delivery is the same delivery, which came "before" itself. A mutant that skipped a tie with itself survived, and it was the fix. Now two sends of one message are skipped, since their deliveries can't be told apart. Festival night never sends one message twice, so no recorded run, planted bug or found plan changes, and their tests pass unchanged.
 - **An actor told by a `spawned` listener, before it had started, took two turns a round.** `system.ts` publishes `spawned` between creating a cell and starting it. A listener's tell scheduled the cell, and `start()` scheduled it again, so it sat in the dispatcher's ready queue twice. With a throughput of 1, its log went `X:1, Y:1, X:2, X:3, Y:2, Y:3`. Two mutants that stopped the second scheduling survived. `start()` now schedules only a cell that isn't scheduled already. `test/dispatcher.test.ts` fails without the fix.
 
-**The workflow, on demand:** its first run follows this commit, since a `workflow_dispatch` workflow can only run once it is on the default branch.
+**The workflow, on demand:** its first run ([46218746619](https://github.com/Fours/troupe/actions/runs/46218746619)), on GitHub's `ubuntu-latest` with two test runners, scored the same as the recorded run on every file. It took 1,391 s for the invariants and 340 s for the core: 29 minutes in all, inside the job's 60.
 
 ## Consequences
 
