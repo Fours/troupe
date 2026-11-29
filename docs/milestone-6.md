@@ -112,7 +112,7 @@ Do these in order. Each one ends with passing tests.
 | T2. Mutation testing | Done | a245e07 |
 | T3. Splitting Rehearsal's complex functions | Done | db8c633 |
 | T4. Audition, round one | Done | 0920478 |
-| T5. The fixes, the guide for agents, and round two | Not started | |
+| T5. The fixes, the guide for agents, and round two | In progress | |
 | T6. Release | Not started | |
 
 ### T1. The API report
@@ -183,8 +183,8 @@ Every run passed its check, so round one's findings are its mistakes, not its fa
 
 **Done when:**
 
-- [ ] Each mistake 0048 lists has a fix, or a reason it doesn't
-- [ ] `llms.txt` is in the tarball and in the site's build, and `test/readme.test.ts` typechecks and runs its code
+- [x] Each mistake 0048 lists has a fix, or a reason it doesn't
+- [x] `llms.txt` is in the tarball and in the site's build, and `test/readme.test.ts` typechecks and runs its code
 - [ ] Round two's results are in 0048, beside round one's, and 0048 says what helped and what didn't
 - [ ] The write-up cites 0046, 0047 and 0048
 

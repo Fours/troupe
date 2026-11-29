@@ -141,11 +141,28 @@ export interface PersistentActorDef<C, E, S> {
    * Snapshotting, so recovery doesn't replay the whole stream. Optional, and needs
    * `persistence.snapshots`. A snapshot is only a shortcut: events are never deleted after one, and
    * recovery replays every event when it can't use it.
+   *
+   * Each recovery publishes a `recovered` event with `snapshotSeq`, the sequence number of the
+   * snapshot it started from (0 for none), and `lastSeq`, so a test can see that a snapshot was
+   * used without spying on the journal.
+   *
+   * @example
+   * ```ts
+   * import type { SystemEvent } from '@kylewillett/troupe';
+   * import type { TestKit } from '@kylewillett/troupe/testkit';
+   *
+   * declare const kit: TestKit; // with a cart on `snapshots: { every: 5 }`, sent 7 events, restarted
+   * type Recovered = Extract<SystemEvent, { type: 'recovered' }>;
+   * const last = kit.events.filter((e): e is Recovered => e.type === 'recovered').at(-1);
+   * // last?.snapshotSeq === 5 and last?.lastSeq === 7: two events replayed on the snapshot
+   * ```
    */
   snapshots?: {
     /**
      * Saves a snapshot after any persist that takes `lastSeq` across a multiple of `every`, at the
-     * new `lastSeq`. A positive integer.
+     * new `lastSeq`, once the events are written and applied. A positive integer. The save doesn't
+     * hold up the reply, and one that fails is logged: recovery then starts from an older
+     * snapshot, or replays every event.
      */
     every: number;
     /**
@@ -240,8 +257,18 @@ const NONE = new EffectImpl<never, never>([], []);
  * `JournalConflictError` instead of corrupting the stream (decision 0013).
  *
  * @example
+ * ```ts
+ * import type { ActorRef } from '@kylewillett/troupe';
+ * import { inMemoryPersistence, persistentActor } from '@kylewillett/troupe/persistence';
+ *
+ * type AccountCmd =
+ *   | { type: 'deposit'; amount: number; replyTo: ActorRef<number> }
+ *   | { type: 'balance'; replyTo: ActorRef<number> };
+ * type AccountEvent = { type: 'deposited'; amount: number };
+ *
+ * const persistence = inMemoryPersistence();
  * const account = (id: string) =>
- *   persistentActor<AccountCmd, AccountEvent, Account>({
+ *   persistentActor<AccountCmd, AccountEvent, { balance: number }>({
  *     id: `account-${id}`,
  *     persistence,
  *     initial: { balance: 0 },
@@ -251,6 +278,7 @@ const NONE = new EffectImpl<never, never>([], []);
  *         : reply(cmd.replyTo, state.balance),
  *     onEvent: (state, event) => ({ balance: state.balance + event.amount }),
  *   });
+ * ```
  * @throws TypeError for a definition that can't be used, unknown fields included.
  */
 export function persistentActor<C, E, S>(

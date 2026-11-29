@@ -33,16 +33,39 @@ export interface TestKit {
   readonly system: ActorSystem;
   /** Its scheduler. Prefer `settle` and `advance` to driving it directly. */
   readonly scheduler: ManualScheduler;
-  /** Every event the system published, in order. */
+  /**
+   * Every event the system published, in order. `SystemEvent` narrows by `type`, so a filter with
+   * a type guard needs no casts.
+   *
+   * @example
+   * ```ts
+   * import type { SystemEvent } from '@kylewillett/troupe';
+   * import { createTestKit } from '@kylewillett/troupe/testkit';
+   *
+   * const kit = createTestKit();
+   * type Restarted = Extract<SystemEvent, { type: 'restarted' }>;
+   * const restarts = kit.events.filter((e): e is Restarted => e.type === 'restarted');
+   * const delays = restarts.map((e) => [e.at, e.delayMs]); // e.at is virtual time
+   * ```
+   */
   readonly events: readonly SystemEvent[];
   /** Everything the system and its actors logged, at every level. */
   readonly logs: readonly LogEntry[];
-  /** Creates a probe at `/temp/probe-<name>`. Names are generated when omitted. */
+  /**
+   * Creates a probe at `/temp/probe-<name>`. A name can be used once per kit, so a kit per test
+   * keeps names from clashing. Names are generated when omitted.
+   */
   probe<M>(name?: string): TestProbe<M>;
   /**
    * Runs everything that can happen without time passing: queued work, due timers and actors'
    * messages, until nothing is left. It waits for async handlers and piped promises, but not for
    * a pipe with a signal, which only gets one event-loop turn to arrive (`PipeOptions`).
+   *
+   * It watches only `kit.system`. It runs whatever is queued on `kit.scheduler`, but returns once
+   * `kit.system` is idle, whatever other systems on that scheduler, such as a cluster's other
+   * nodes, are still doing. Drive several systems with a loop of your own, as
+   * `ManualScheduler`'s example does. An `ask` from a test resolves only
+   * once settled: `const reply = ref.ask(...)`, then `await kit.settle()`, then `await reply`.
    * @throws SettleTimeoutError if actors are still busy after 1,000 real event-loop ticks.
    */
   settle(): Promise<void>;
@@ -50,7 +73,11 @@ export interface TestKit {
    * Moves virtual time forward by `ms`. Timers fire in order of due time, then of creation, with
    * the clock set to each one's due time, and the kit settles after each due time. Timers that
    * are set along the way fire too, if they fall due within `ms`. Ends settled, with the clock
-   * `ms` later than it started.
+   * `ms` later than it started. Like `settle`, it watches only `kit.system`.
+   *
+   * Time never moves on its own under the kit: a timer, a backoff, an ask's timeout or a
+   * projection's poll happens only inside `advance`. So a test that needs time to pass advances
+   * it, and never sleeps or lowers a production setting such as `pollMs`.
    * @throws TypeError if `ms` isn't a non-negative integer.
    * @throws SettleTimeoutError as `settle` does.
    */
@@ -71,6 +98,45 @@ const PROBE_NAME = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,63}$/;
 /**
  * Creates an actor system on a {@link ManualScheduler} and a {@link seededRandom}, with a logger
  * that records into `kit.logs`. Nothing runs until you call `settle`.
+ *
+ * Make a kit per test, and shut it down after: a kit's probe names are its own, and a kit can't be
+ * used once it's shut down. The same seed gives the same run.
+ *
+ * @example
+ * ```ts
+ * import { actor, type ActorRef } from '@kylewillett/troupe';
+ * import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
+ * import { afterEach, beforeEach, expect, it } from 'vitest';
+ *
+ * type Msg = { type: 'inc' } | { type: 'get'; replyTo: ActorRef<number> };
+ * const counter = actor<Msg, number>({
+ *   initial: 0,
+ *   receive(n, msg) {
+ *     if (msg.type === 'inc') return n + 1;
+ *     msg.replyTo.tell(n);
+ *     return n;
+ *   },
+ * });
+ *
+ * let kit: TestKit;
+ * beforeEach(() => {
+ *   kit = createTestKit({ seed: 1 });
+ * });
+ * afterEach(() => kit.shutdown());
+ *
+ * it('counts', async () => {
+ *   const ref = kit.system.spawn(counter, 'counter');
+ *   const probe = kit.probe<number>('count');
+ *   ref.tell({ type: 'inc' });
+ *   ref.tell({ type: 'get', replyTo: probe.ref });
+ *   await kit.settle(); // runs it all, with no time passing
+ *   probe.expectMessage(1);
+ *
+ *   const asked = ref.ask<number>((replyTo) => ({ type: 'get', replyTo }));
+ *   await kit.settle(); // before awaiting an ask, or it never arrives
+ *   expect(await asked).toBe(1);
+ * });
+ * ```
  * @throws TypeError if `seed` isn't a safe integer.
  */
 export function createTestKit(opts: TestKitOptions = {}): TestKit {

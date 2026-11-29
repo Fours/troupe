@@ -1,0 +1,181 @@
+# Troupe
+
+> Typed actors for TypeScript, in the spirit of Akka: `@kylewillett/troupe` on npm. Actors with supervision, `ask` and timers, a testkit on virtual time, event-sourced persistent actors, cluster sharding, and Rehearsal, which tests a whole cluster under faults in one process. ESM only, Node 22.18 or later, no runtime dependencies. This file is for coding agents: read it before you write code with Troupe. The README beside it, `node_modules/@kylewillett/troupe/README.md`, has the rest, and each declaration's TSDoc in `dist/**/*.d.ts` has its details and examples.
+
+## The model, in six rules
+
+1. **An actor is a state and a reducer.** `actor({ initial, receive })` defines one. `receive(state, msg, ctx)` returns the next state. Spawn it with `system.spawn(def, name, { supervision })`, and you get an `ActorRef<M>`, the only way to reach it.
+2. **One message at a time.** If `receive` returns a promise, the actor takes no other message until it settles.
+3. **State is plain data:** what JSON can hold. No refs, `Map`, `Set`, `Date` or class instances. Carry a `replyTo` in the message, keep sets as arrays or records, and find children with `ctx.child(name)`.
+4. **`tell` never throws,** and an undeliverable message becomes a dead letter. `ref.ask<R>((replyTo) => msg, { timeoutMs })` sends a message carrying a temporary ref, and resolves with the first reply.
+5. **Between actors, pipe an ask, never await it.** `ctx.pipeToSelf(other.ask(...), (result) => msg)` keeps the mailbox open, and the reply, or the failure as `{ ok: false, error }`, arrives as a message. An awaited ask blocks the mailbox, so two actors that ask each other wait out the timeout, and a rejected one is a throw in `receive`.
+6. **A throw in `receive` is a failure,** and supervision decides what happens: `supervise.stop()` (the default, for good), `resume()`, `restart({ maxRestarts, withinMs })` or `restartWithBackoff({ minMs, maxMs, randomFactor })`. A restart runs `initial` again, keeps the mailbox and the ref, and drops only the message it failed on.
+
+## Entry points
+
+- `@kylewillett/troupe`: `actor`, `createActorSystem`, `supervise`, `silentLogger`, and the types `ActorRef`, `ActorDef`, `ActorContext`, `ActorSystem`, `Result`, `SystemEvent`.
+- `@kylewillett/troupe/testkit`: `createTestKit`, `ManualScheduler`, `seededRandom`, `TestProbe`.
+- `@kylewillett/troupe/persistence`: `persistentActor`, `projection`, `inMemoryPersistence`.
+- `@kylewillett/troupe/persistence/sqlite` and `/persistence/postgres`: the SQL journals.
+- `@kylewillett/troupe/cluster`: `joinCluster`, `inMemoryNetwork`, `inMemoryShardStore`, and `EntityType`, what `cluster.sharding.init` returns. `/cluster/tcp` and `/cluster/postgres` for real nodes.
+- `@kylewillett/troupe/rehearsal`: `scenario`, `rehearse`, `replay`, `invariants`, and the types `Invariant` and `Violation`.
+- `@kylewillett/troupe/backstage/server`: `serveBackstage(system, { port })`, the inspector over HTTP.
+
+## Two actors that ask each other
+
+```ts
+import assert from 'node:assert/strict';
+import { actor, supervise, type ActorRef, type Result, type SystemEvent } from '@kylewillett/troupe';
+import { inMemoryPersistence, persistentActor } from '@kylewillett/troupe/persistence';
+import { createTestKit } from '@kylewillett/troupe/testkit';
+
+type StockMsg =
+  | { type: 'reserve'; sku: string; replyTo: ActorRef<boolean> }
+  | { type: 'restock'; sku: string; count: number };
+
+const stock = actor<StockMsg, Record<string, number>>({
+  initial: {},
+  receive(counts, msg) {
+    const have = counts[msg.sku] ?? 0;
+    if (msg.type === 'restock') return { ...counts, [msg.sku]: have + msg.count };
+    msg.replyTo.tell(have > 0);
+    return have > 0 ? { ...counts, [msg.sku]: have - 1 } : counts;
+  },
+});
+
+type OrderMsg =
+  | { type: 'place'; sku: string; replyTo: ActorRef<string> }
+  | { type: 'reserved'; replyTo: ActorRef<string>; result: Result<boolean> };
+
+// The stock's ref is passed in when the actor is defined, and the customer's replyTo travels in
+// the messages: neither is kept in state.
+const orders = (inventory: ActorRef<StockMsg>) =>
+  actor<OrderMsg, { placed: number }>({
+    initial: { placed: 0 },
+    receive(state, msg, ctx) {
+      switch (msg.type) {
+        case 'place': {
+          const { sku, replyTo } = msg;
+          const asked = inventory.ask<boolean>((r) => ({ type: 'reserve', sku, replyTo: r }));
+          ctx.pipeToSelf(asked, (result) => ({ type: 'reserved', replyTo, result }));
+          return state;
+        }
+        case 'reserved':
+          if (!msg.result.ok) {
+            msg.replyTo.tell('try again'); // the ask timed out: a message, not a crash
+            return state;
+          }
+          msg.replyTo.tell(msg.result.value ? 'placed' : 'sold out');
+          return msg.result.value ? { placed: state.placed + 1 } : state;
+      }
+    },
+  });
+```
+
+## Test on the testkit, never on real time
+
+`createTestKit({ seed })` gives a system on virtual time, with probes. Nothing runs until you call `kit.settle()`, which runs everything that can happen with no time passing, and `kit.advance(ms)` moves time, firing timers, backoffs, ask timeouts and projections' polls at their due times. Tests are instant and the same every run. So no `Date.now`, sleeps, `vi.waitFor` or polling loops, and never lower a production setting such as `pollMs` to make a test faster.
+
+- Make a kit per test, in `beforeEach`, and `await kit.shutdown()` in `afterEach`: probe names are unique per kit, and a shut kit can't be used.
+- A probe records what it's sent. Settle or advance first, then assert: `probe.expectMessage(value)`, `expectNoMessage()`, `messages()`.
+- An ask from a test resolves only once the kit runs: start it, `await kit.settle()`, then await it.
+- `kit.events` has every `SystemEvent`, which narrows by `type`: no casts needed.
+
+```ts
+const kit = createTestKit({ seed: 1 });
+const inventory = kit.system.spawn(stock, 'stock');
+const shop = kit.system.spawn(orders(inventory), 'orders');
+const customer = kit.probe<string>('customer');
+
+inventory.tell({ type: 'restock', sku: 'mug', count: 1 });
+shop.tell({ type: 'place', sku: 'mug', replyTo: customer.ref });
+shop.tell({ type: 'place', sku: 'mug', replyTo: customer.ref });
+await kit.settle(); // both orders settle at once, with no time passing
+assert.deepEqual(customer.messages(), ['placed', 'sold out']);
+
+const reply = shop.ask<string>((replyTo) => ({ type: 'place', sku: 'mug', replyTo }));
+await kit.settle(); // before awaiting an ask from the test
+assert.equal(await reply, 'sold out');
+
+// A worker that fails twice, supervised with backoff: it restarts at 100 ms, then 200 ms later.
+let failures = 2;
+const flaky = actor<'work', null>({
+  initial: null,
+  receive(state) {
+    if (failures-- > 0) throw new Error('flaky');
+    return state;
+  },
+});
+const worker = kit.system.spawn(flaky, 'worker', {
+  supervision: supervise.restartWithBackoff({ minMs: 100, maxMs: 1_000, randomFactor: 0 }),
+});
+worker.tell('work');
+worker.tell('work'); // waits in the mailbox through the backoff
+worker.tell('work');
+await kit.advance(1_000);
+type Restarted = Extract<SystemEvent, { type: 'restarted' }>;
+const restarts = kit.events.filter((e): e is Restarted => e.type === 'restarted');
+assert.deepEqual(restarts.map((e) => e.at), [100, 300]);
+await kit.shutdown();
+```
+
+## Persistent actors
+
+`persistentActor({ id, persistence, initial, onCommand, onEvent, snapshots })` turns each command into events, which the journal stores before `onEvent` applies them, and replays them on every start. `onEvent` must be pure. Replies go after the write, with `persist(event).thenReply(replyTo, (state) => reply)`. On the testkit, give the in-memory backend the kit's clock. Each recovery publishes a `recovered` event with `snapshotSeq` and `lastSeq`, so a test can see a snapshot was used.
+
+```ts
+type CartCmd =
+  | { type: 'add'; item: string; replyTo: ActorRef<number> }
+  | { type: 'size'; replyTo: ActorRef<number> };
+type CartEvent = { type: 'added'; item: string };
+
+const cartKit = createTestKit();
+const persistence = inMemoryPersistence({ clock: () => cartKit.scheduler.now() });
+const cart = persistentActor<CartCmd, CartEvent, { items: string[] }>({
+  id: 'cart-1',
+  persistence,
+  initial: { items: [] },
+  snapshots: { every: 2 },
+  onCommand: (state, cmd, { persist, reply }) =>
+    cmd.type === 'add'
+      ? persist({ type: 'added', item: cmd.item }).thenReply(cmd.replyTo, (s) => s.items.length)
+      : reply(cmd.replyTo, state.items.length),
+  onEvent: (state, event) => ({ items: [...state.items, event.item] }),
+});
+
+const sizes = cartKit.probe<number>('sizes');
+const first = cartKit.system.spawn(cart, 'cart');
+for (const item of ['tea', 'mug', 'spoon']) first.tell({ type: 'add', item, replyTo: sizes.ref });
+await cartKit.settle();
+cartKit.system.stop(first);
+await cartKit.settle();
+
+const again = cartKit.system.spawn(cart, 'cart'); // recovers from the snapshot at 2, then event 3
+again.tell({ type: 'size', replyTo: sizes.ref });
+await cartKit.settle();
+assert.deepEqual(sizes.messages(), [1, 2, 3, 3]);
+type Recovered = Extract<SystemEvent, { type: 'recovered' }>;
+const recovered = cartKit.events.filter((e): e is Recovered => e.type === 'recovered').at(-1);
+assert.equal(recovered?.snapshotSeq, 2);
+await cartKit.shutdown();
+```
+
+`projection({ name, persistence, tag, handle })` follows a tag through the journal, at least once, and is an actor to spawn and supervise. Under the testkit, `kit.advance(pollMs)` runs its next poll.
+
+## Clusters in one process
+
+Several nodes on one `ManualScheduler`, an `inMemoryNetwork({ scheduler })`, one `inMemoryShardStore({ clock: () => scheduler.now() })` and one journal. Without that clock, leases expire in real time. Give each node's `createActorSystem` the scheduler, its own `random: seededRandom(n)`, and `logger: silentLogger`. The testkit's `settle` and `advance` watch one system, so drive the nodes with a loop of your own: `ManualScheduler`'s TSDoc has `drain`, `advance` and `until`, ready to copy. `cluster.whenUp`, `cluster.leave()` and `system.terminate()` run on the scheduler's timers, so they resolve only while you advance time. `cluster.sharding.init({ type, entity: (id) => def, shardCount })` returns an `EntityType<M>`, whose `ref(id)` reaches the entity from any node. Ask entities with a timeout, and retry around a node leaving.
+
+## Rehearsal
+
+`scenario({ nodes, clients, setup, workload, faults, invariants })`, then `rehearse(s, { seeds: { from: 1, count: 100 } })`. Each failure is shrunk for the first invariant in the `invariants` list that its run violated, so list your own first to get its replay line, and `report.failing` counts seeds per invariant. An invariant is `{ name, check(history) }`, a pure function of the run's history:
+
+- Operations overlap, so compare an answer only with operations that completed before this one was invoked. Comparing in completion order raises false alarms. `Invariant.check`'s TSDoc has an example.
+- `invariants.acknowledgedWritesKept({ write, kept })`: `kept` must find the write's own event, by an id the write sent. Summing a stream passes a lost write. With no id to find, call it with no options, and it still checks for gaps.
+- Skip history entries you don't use: a minor version can add kinds.
+
+## More
+
+- [README](README.md): every feature, with runnable examples. Its sections: The testkit, Persistent actors, Clusters, Rehearsal, Pitfalls, Backstage.
+- [How Troupe works](https://troupe.kylewillett.com/how-it-works/): the design, and why.
+- [Changelog](CHANGELOG.md)

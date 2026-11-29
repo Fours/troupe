@@ -79,7 +79,35 @@ export interface EntityType<M> {
 export interface Sharding {
   /**
    * Registers an entity type on this node, and starts its region. Every node that hosts the type
-   * calls it with the same `type` and `shardCount`.
+   * calls it with the same `type` and `shardCount`. It returns an {@link EntityType}, whose `ref`
+   * reaches any entity by id from this node.
+   *
+   * @example
+   * ```ts
+   * import { actor, type ActorRef } from '@kylewillett/troupe';
+   * import type { Cluster, EntityType } from '@kylewillett/troupe/cluster';
+   *
+   * type CounterMsg = { type: 'add'; by: number; replyTo: ActorRef<number> };
+   * declare const cluster: Cluster;
+   *
+   * // One counter per id, started on its first message, on whichever node owns its shard.
+   * const counters: EntityType<CounterMsg> = cluster.sharding.init({
+   *   type: 'counter',
+   *   entity: () =>
+   *     actor<CounterMsg, number>({
+   *       initial: 0,
+   *       receive(n, msg) {
+   *         msg.replyTo.tell(n + msg.by);
+   *         return n + msg.by;
+   *       },
+   *     }),
+   *   shardCount: 12,
+   * });
+   * const total = await counters
+   *   .ref('a')
+   *   .ask<number>((replyTo) => ({ type: 'add', by: 1, replyTo }), { timeoutMs: 5_000 });
+   * ```
+   *
    * @throws TypeError for options that can't be used, unknown ones included, or a cluster that
    * was given no shard store.
    * @throws Error if this node has registered the type already.

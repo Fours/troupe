@@ -86,7 +86,12 @@ export interface SystemHandle {
 }
 
 /**
- * Creates an actor system, the root of an actor hierarchy.
+ * Creates an actor system, the root of an actor hierarchy, on real time by default.
+ *
+ * For tests, use `createTestKit` from `/testkit` instead: the same system on virtual time, with
+ * probes, a seeded random and `settle` and `advance`, so a test runs instantly, the same way every
+ * time, with no sleeps, polling loops or `Date.now`. Timers, backoff, ask timeouts and
+ * projections' polls all run on the kit's clock.
  * @throws TypeError for options that can't be used, unknown fields included.
  */
 export function createActorSystem(opts?: ActorSystemOptions): ActorSystem {

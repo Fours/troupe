@@ -7,6 +7,8 @@
 
 Typed actors for TypeScript, in the spirit of Akka: hierarchies, supervision, `ask`, timers, a testkit that runs on virtual time, and event-sourced persistent actors on an in-memory, SQLite or Postgres journal, cluster sharding across Node processes, with at most one live instance of each entity, and Rehearsal, which tests a whole cluster under faults in one process, a thousand seeded runs at a time.
 
+> **Coding agents:** read [`llms.txt`](llms.txt) first, which is in the package beside this README, at `node_modules/@kylewillett/troupe/llms.txt`. It's short: the model, testing on virtual time, and the pitfalls that this README covers further down, in sections an agent's preview cuts off.
+
 > **Status:** 1.0, so only a major version breaks the API: each entry point's exports, as [0039](docs/decisions/0039-what-1-0-promises.md) lists them. A minor version can add event types, dead-letter reasons and kinds of fault, so keep a `default` in a `switch` over them. See the [changelog](CHANGELOG.md), the [roadmap](docs/roadmap.md), and the specs for milestones [1](docs/milestone-1.md), [2](docs/milestone-2.md), [3](docs/milestone-3.md), [4](docs/milestone-4.md) and [5](docs/milestone-5.md).
 
 **[See it run](https://troupe.kylewillett.com/):** opening night at a box office, a Troupe system running live in your browser with no backend, inspected by Backstage. Crash a show and watch it restart and recover from its journal, take the journal down, and scrub a show's events back through time. Then [festival night](https://troupe.kylewillett.com/cluster/): a dozen shows on three nodes in the page, with buttons that kill, restart and add nodes. Then [Rehearsal](https://troupe.kylewillett.com/rehearsal/): festival night run on seed after seed in your browser under faults, and the bugs it found, each drawn at the moment it broke.
@@ -208,7 +210,10 @@ await kit.shutdown();
 - **`kit.settle()`** runs everything that can happen without time passing: queued messages, due timers, and async `receive` work. It throws `SettleTimeoutError` if an actor stays busy, for example awaiting a promise that never settles. A pipe with a signal isn't waited for, since the signal ends it, so `advance` can let time pass until the actor's timer aborts it. It gets one event-loop turn, so a promise that has already settled still arrives.
 - **`kit.advance(ms)`** moves virtual time forward. It fires timers in order, and settles at each due time.
 - **Probes** are refs that record what they're sent. Their assertions are synchronous: `expectMessage(value | predicate)`, `expectNoMessage()`, `messages()`, and `watch(ref)` then `expectTerminated(ref)`. Settle or advance first, then assert.
-- **`kit.events`** and **`kit.logs`** record everything the system published and logged.
+- **`kit.events`** and **`kit.logs`** record everything the system published and logged. `SystemEvent` narrows by `type`, so `kit.events.filter((e): e is Extract<SystemEvent, { type: 'restarted' }> => e.type === 'restarted')` needs no cast.
+- **A kit per test.** Make one in `beforeEach` and shut it down in `afterEach`: probe names are unique per kit, and a kit can't be used after `shutdown`.
+- **An ask from a test** resolves only once the kit runs: `const reply = ref.ask(...)`, then `await kit.settle()`, then `await reply`. Awaiting it first waits forever, since nothing moves time.
+- **Never lower a production setting,** such as a projection's `pollMs`, to make a test faster. Under the kit, `advance` runs any timer at once.
 
 ## Persistent actors
 
@@ -256,6 +261,8 @@ const system = createActorSystem();
 const alice = system.spawn(account('alice'), 'alice');
 await alice.ask<Receipt>((replyTo) => ({ type: 'deposit', amount: 10, replyTo })); // balance 10
 ```
+
+This runs on real time. In a test, spawn it on a test kit instead, as [The testkit](#the-testkit) does, so recovery, retries and projections run on virtual time with no sleeps.
 
 `persistentActor` returns an ordinary actor definition: spawn, name, watch and supervise it like any other. `id` names its event stream in the journal. Events and states must be JSON values, and are checked before they're written. To check a value yourself first, `jsonProblem(value)` from `@kylewillett/troupe` names where it stops being JSON, such as `$.items[2] is a hole`, and `isJsonValue(value)` says whether it is one.
 
@@ -393,7 +400,7 @@ await cluster.whenUp;
 - **Leaving.** `cluster.leave()`, or `system.terminate()`, hands every shard this node holds to its next owner, after each entity finishes what it's doing, a persist included, then leaves. Call it on SIGTERM.
 - `cluster.members()` is this node's view of the members, and the system's event stream has `memberUp`, `memberLeaving`, `memberDown`, `memberRemoved`, `reachability`, `shardAcquired` and `shardReleased`.
 
-For nodes in one process, such as tests or a browser, `inMemoryNetwork({ scheduler })` gives each node a transport and `inMemoryShardStore()` a store, and the same code runs on the testkit's virtual time.
+For nodes in one process, such as tests or a browser, `inMemoryNetwork({ scheduler })` gives each node a transport and `inMemoryShardStore({ clock: () => scheduler.now() })` a store, and the same code runs on the testkit's virtual time. Give the store the scheduler's clock, or its leases expire in real time, and each node's system its own `random: seededRandom(n)`. The testkit's `settle` and `advance` watch one system, so several nodes on one `ManualScheduler` need a loop of your own, which `ManualScheduler`'s TSDoc has as an example. A cluster's joining and leaving run on that scheduler's timers too, so `whenUp`, `leave()` and `terminate()` resolve only while you advance time.
 
 ### Sharding an entity type
 
@@ -431,7 +438,7 @@ await alice.ask<Receipt>((replyTo) => ({ type: 'deposit', amount: 10, replyTo })
 
 ### Failover
 
-With the default leases (`ttlMs` 10,000, renewed every 3,000, given up 2,000 early), a node killed with `kill -9` has its entities back on the others once its leases expire. Over 60 kills of three nodes on TCP and Postgres, 20 on each of Node 22, 24 and 26, an entity on the killed node answered from another node after 10.4 to 11.0 s at the median, and 11.7 s at worst ([0031](docs/decisions/0031-failover-waits-for-the-lease-not-for-downing.md)). A graceful leave is much quicker: the handoff takes milliseconds, and no ask is lost.
+With the default leases (`ttlMs` 10,000, renewed every 3,000, given up 2,000 early), a node killed with `kill -9` has its entities back on the others once its leases expire. Over 60 kills of three nodes on TCP and Postgres, 20 on each of Node 22, 24 and 26, an entity on the killed node answered from another node after 10.4 to 11.0 s at the median, and 11.7 s at worst ([0031](docs/decisions/0031-failover-waits-for-the-lease-not-for-downing.md)). A graceful leave is much quicker: the handoff takes milliseconds, and no ask that reaches the leaving node is lost. One sent the moment the leave completes can still be routed to it by a node that hasn't heard yet, and is lost, so ask with a timeout and retry, as across any failover.
 
 Shorter leases fail over faster, at a price: a node that stalls, in a long GC pause or a slow Postgres, for longer than `ttlMs` minus `marginMs` loses every lease it holds. Pass `leases: { ttlMs, renewMs, marginMs }` to `joinCluster`, the same on every node, and keep `unreachableAfterMs` shorter than `ttlMs` minus `renewMs`. Every shard store call gives up after `leases.storeTimeoutMs`, `renewMs` by default. A renewal that times out counts as failed, and the holder still gives its shards up at its own deadline, whether the store answers or not.
 
@@ -557,7 +564,7 @@ console.log(`${String(report.seeds)} seeds, ${String(report.failures.length)} fa
   - `atMostOnce` and `orderPerPair`;
   - `recovers`: once the faults end, the members agree, every shard is on its owner, and every operation answers;
   - `failoverWithin`: a killed node's entities answer again elsewhere within a bound.
-- **`rehearse`** runs seeds one after another, and shrinks each failure. `ignore` counts an invariant without failing on it, `maxFailures` stops early, and `determinismEvery` runs every nth seed twice to check the two histories match. `bank.run({ seed })` runs one seed and gives you its `history`, `violations` and `plan`, and `bank.plan(seed)` the plan alone.
+- **`rehearse`** runs seeds one after another, and shrinks each failure, for the first invariant in the `invariants` list that its run violated: list yours first to get its replay line. `report.failing` counts the seeds each invariant failed. `ignore` counts an invariant without failing on it, `maxFailures` stops early, and `determinismEvery` runs every nth seed twice to check the two histories match. `bank.run({ seed })` runs one seed and gives you its `history`, `violations` and `plan`, and `bank.plan(seed)` the plan alone.
 - **Past the lease's margin.** A run whose clocks drift or jump more than `marginMs` covers can show two live instances, which the lease can't promise against ([0029](docs/decisions/0029-a-shard-is-owned-by-whoever-holds-its-lease.md)). If the journal held, that's reported in `run.expected`, apart from the violations.
 
 ### Writing an invariant
@@ -572,6 +579,8 @@ An invariant is a `name` and a `check(history)` that returns what it found wrong
 - `db` for each journal append and lease call;
 - `note` for each entry your own code added, as [Faults of your own](#faults-of-your-own) says;
 - `journal`, last, with every event stored.
+
+Operations overlap, so their replies can arrive in either order. Compare an answer only with operations that completed before this one was invoked, never with everything that completed before its reply, or the invariant raises false alarms: `Invariant.check`'s TSDoc has an example. And give `acknowledgedWritesKept` a `kept` that finds the write's own event, by an id it sent, never one that sums the stream, which passes a lost write that later ones make up for.
 
 A violation has the `invariant`'s name, a `message` and a `time`. It can also have `until`, for something that lasted, the `nodes` involved and the `entity`. Give `modes: ['contract']` to an invariant that rests on the transport's contract. A later version can add kinds of entry and fields to one ([0039](docs/decisions/0039-what-1-0-promises.md)), so skip what you don't use, as `depositsShow` does.
 
@@ -612,7 +621,8 @@ Rehearsal's faults are on what Troupe simulates. Your actors may call something 
 
 ## Pitfalls
 
-- **Don't await an `ask` inside `receive` to an actor that might ask you back.** An async `receive` holds the mailbox until it settles. If the other actor asks this one in turn, neither can answer until the ask times out. Use `pipeToSelf` for requests between actors: the mailbox stays open while the reply is on its way. Under the testkit, a piped ask also runs entirely on virtual time ([0010](docs/decisions/0010-piped-asks-stay-on-the-scheduler.md)). An awaited ask that can only time out makes `settle` throw.
+- **Don't await an `ask` inside `receive` to an actor that might ask you back.** An async `receive` holds the mailbox until it settles. If the other actor asks this one in turn, neither can answer until the ask times out. Use `pipeToSelf` for requests between actors: the mailbox stays open while the reply is on its way. Under the testkit, a piped ask also runs entirely on virtual time ([0010](docs/decisions/0010-piped-asks-stay-on-the-scheduler.md)). An awaited ask that can only time out makes `settle` throw. And a rejected awaited ask is a throw in `receive`, which the default supervision answers by stopping the actor for good. A piped one arrives as `{ ok: false, error }`, a message like any other.
+- **Keep refs, `Map`, `Set` and class instances out of state.** State is what JSON can hold. Carry a `replyTo` through the messages instead, and find children with `ctx.child(name)`.
 - **Timers keep a Node process alive.** A system with active timers stops Node from exiting until you call `system.terminate()`, which cancels them.
 
 ## Backstage

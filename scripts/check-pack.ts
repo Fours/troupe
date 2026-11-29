@@ -1,5 +1,5 @@
-// Checks what `npm pack` would publish: dist/, the README, the licence, the changelog and
-// package.json, and nothing else. Every entry point, the table SQL and the Backstage UI must be
+// Checks what `npm pack` would publish: dist/, the README, llms.txt, the licence, the changelog
+// and package.json, and nothing else. Every entry point, the table SQL and the Backstage UI must be
 // there, and the package must have no dependencies of any kind that users would install, none
 // hidden in the embeddable UI either. Run after `npm run build`, from a clean dist/: tsc never
 // deletes what an older build left.
@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import ts from 'typescript';
 
-const TOP_LEVEL = new Set(['README.md', 'LICENSE', 'CHANGELOG.md', 'package.json']);
+const TOP_LEVEL = new Set(['README.md', 'llms.txt', 'LICENSE', 'CHANGELOG.md', 'package.json']);
 
 // What dist/ may hold: tsc's JavaScript and declarations, write-sql.ts's SQL, and the UI's Vite
 // build. Source maps would point at src/, which doesn't ship, so the build makes none.

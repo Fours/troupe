@@ -82,6 +82,34 @@ Runs are `model-n`, with the task's number where a mistake spans tasks.
 
 Ten mistakes were made once, and are in the data with their runs. Three are worth naming. A Haiku run took 46 turns on task 4 because asks sent the moment a graceful leave resolved were routed to the departed node for a millisecond and lost, which the README's "no ask is lost" doesn't allow for. A Haiku run took 34 turns on task 5 because it concluded from `package.json`'s `files` that the README isn't in the package, and rebuilt the API from the `.d.ts` files and the compiled JS. And one awaited an `ask` on a test kit before settling it, which hung, and gave up the testkit for real time.
 
+### The fixes, before round two
+
+Each mistake above got its fix where the agent was when it went wrong. Every one is TSDoc, so the API reports don't change ([0046](0046-the-api-is-a-committed-report.md)), and every `@example` in `src/` is now a block that imports what it uses and typechecks under the strict config, which `test/examples.test.ts` checks. An example that's wrong misleads more than a missing one.
+
+| Mistake | Fix |
+| --- | --- |
+| Several systems on one `ManualScheduler` | `ManualScheduler`'s example: `drain`, `advance` and `until` for several systems. `settle` and `advance` say they watch only `kit.system` |
+| Tests on real time | `createActorSystem` points tests to `createTestKit`, and so do the README's persistence section and `llms.txt` |
+| Refs, `Map` and `Set` in state | `ActorDef` says what plain data is and isn't, and the README's Pitfalls too |
+| An awaited `ask` in `receive` | `ActorRef.ask` and `ActorDef.receive` warn, with an example of `pipeToSelf(ref.ask(...))` |
+| A rejected awaited ask stops the actor | The same warning: it's a throw in `receive`, for supervision, and a piped one is a message |
+| One kit shared across tests | `createTestKit`'s example: a kit per test in `beforeEach`, shut down in `afterEach` |
+| `any` and casts around `ask` and `kit.events` | `ask`'s example over a union protocol, and `TestKit.events`'s, narrowing with `Extract<SystemEvent, ...>` |
+| A snapshot proved by spying on `journal.read` | `snapshots` says `recovered` carries `snapshotSeq`, with an example |
+| `pollMs` lowered for tests | `pollMs` and `TestKit.advance` say time moves only in `advance`, which runs a poll at once |
+| An invariant in completion order | `Invariant.check`'s example compares only with operations completed before the invoke, and the README's "Writing an invariant" says why |
+| `kept` that sums the adds | `kept` says to find the write's own event, and to call it with no options when nothing can find it |
+| A failure shrunk for another invariant | `Failure.invariant`, `ScenarioOptions.invariants` and the README: the first in the list that the run violated |
+| No `random` on each node | `ActorSystemOptions.random` names what the cluster draws from it, and says to give each node its own `seededRandom` |
+| In-memory stores on `Date.now` | `inMemoryShardStore` warns, `inMemoryPersistence` says what its clock stamps, and the README's sentence now passes the scheduler's clock |
+| Guessing `sharding.init`'s type | `Sharding.init`'s example names `EntityType<M>` |
+| Awaiting `leave()` or `terminate()` undriven | `Cluster.leave`, `whenUp` and `ActorSystem.terminate` say they resolve only while time moves |
+| Reading the compiled JS | `restartWithBackoff` says the mailbox keeps what arrives during the wait, with an example. `snapshots.every` and `projection` say when snapshots and offsets are saved, `advance` how it drives time, and `Failure.shrunk` how a failure is shrunk |
+
+Two mistakes made once got fixes too, since each was cheap and cost a run many turns: `README.md` is in `package.json`'s `files`, though npm ships it anyway, since one run read `files` and concluded it wasn't, and `Cluster.leave` and the README's Failover say that an ask sent the moment a leave completes can be lost, and to retry.
+
+The guide for agents is `llms.txt`, at the package's root and the site's, in the [llms.txt](https://llmstxt.org) convention. It's 11 KB, well inside what an agent's tools show whole, and the README's first lines, the part a preview shows, point to it. It has the model in six rules, the entry points, and what every round one run needed before it started: test on the testkit, keep state plain, and pipe asks between actors. Its code is one program, typechecked and run by `test/readme.test.ts` with assertions of its own: two actors that ask each other, settled with no time passing, a worker restarted with backoff at 100 and 300 ms, and a cart recovered from a snapshot.
+
 ### What it shows
 
 - **Every run passed.** Pass rate doesn't separate the docs from the agent's persistence. What does is the mistakes, and the ones kept in a passing solution: refs in state, an awaited ask, tests on real time, an invariant with false alarms.
@@ -92,7 +120,7 @@ Ten mistakes were made once, and are in the data with their runs. Three are wort
 
 - **Binding a port.** The first sandbox couldn't bind one on loopback, so every task 6 run's `node main.ts` failed with `listen EPERM`. Those runs passed only because the check runs outside the sandbox. `allowLocalBinding` fixed it, `--probe` checks it, and task 6 was run again.
 - **A shared temp folder.** Claude Code gives Bash a `TMPDIR` of its own, `/tmp/claude-<uid>`, shared by every session on the machine, whatever `TMPDIR` the run is given. Round one ran three at a time, and task 6's Haiku runs all wrote `$TMPDIR/main-run.log`, so two read each other's server. Those three were discarded and run again, one at a time. The sandbox now denies reads of every Claude session's folder but the run's own, and runs default to one at a time, since files written straight into the shared folder can still collide. No run read another run's folder or another session's: their transcripts show none.
-- **Long outputs.** Claude Code saves a long output under the home folder, which the sandbox denies. No round one agent tried to open one, so it changed nothing here, but a later round should allow the run's own.
+- **Long outputs.** Claude Code saves a long output in the run's own folder of `~/.claude/projects`, under the home folder, which the sandbox denies. No round one agent tried to open one, so it changed nothing here. For round two, the sandbox lets that one folder back in, and `--add-dir` lets the file tools into it, since `--restricted` keeps them in the run's folder. A deny rule wins over an allow rule, and holds for the paths a Bash command names, so the deny of all of home became a deny of each entry on the way down but the one that leads to the run's folder. `--probe` now prints a long output and reads it back both ways, and still can't read the repo, list the home folder or write to it.
 
 ## Consequences
 

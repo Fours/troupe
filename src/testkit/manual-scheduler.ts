@@ -29,6 +29,62 @@ const OPTION_KEYS = new Set(['startTime', 'maxSteps']);
  * Queued tasks always run before timers, and timers run in order of due time, then of creation.
  * An error thrown by a task comes out of the call that ran it. The task has already left the
  * queue, so the scheduler stays usable.
+ *
+ * `createTestKit` makes one for its system, and its `settle` and `advance` watch that system
+ * alone. Several systems on one scheduler, such as the nodes of an in-memory cluster, need a loop
+ * of your own that runs what's ready and lets real promises, such as async receives and the
+ * in-memory backends' calls, settle in between, as below. Give each system its own
+ * `seededRandom`, and the in-memory shard store and journal `clock: () => scheduler.now()`, so
+ * the whole run is on virtual time.
+ *
+ * @example
+ * ```ts
+ * import { createActorSystem, silentLogger, type ActorSystem } from '@kylewillett/troupe';
+ * import { ManualScheduler, seededRandom } from '@kylewillett/troupe/testkit';
+ *
+ * const scheduler = new ManualScheduler();
+ * const systems: ActorSystem[] = ['node-1', 'node-2', 'node-3'].map((name, i) =>
+ *   createActorSystem({ name, scheduler, random: seededRandom(i + 1), logger: silentLogger }),
+ * );
+ *
+ * // Runs what's queued until a few event-loop turns in a row find nothing more to run, so that
+ * // promises between steps, such as a journal's append, have settled.
+ * async function drain(): Promise<void> {
+ *   for (let quiet = 0; quiet < 3; ) {
+ *     quiet = scheduler.runReady() === 0 ? quiet + 1 : 0;
+ *     await new Promise((resolve) => setTimeout(resolve, 0));
+ *   }
+ * }
+ *
+ * // Moves virtual time on by `ms`, running each timer at its due time, as kit.advance does.
+ * async function advance(ms: number): Promise<void> {
+ *   const target = scheduler.now() + ms;
+ *   await drain();
+ *   for (let next = scheduler.nextTimerAt(); next !== undefined && next <= target; ) {
+ *     scheduler.advanceTo(next);
+ *     await drain();
+ *     next = scheduler.nextTimerAt();
+ *   }
+ *   scheduler.advanceTo(target);
+ *   await drain();
+ * }
+ *
+ * // Advances until `promise` settles: an ask, a cluster's whenUp, leave() or terminate().
+ * async function until<T>(promise: Promise<T>, stepMs = 100, maxMs = 600_000): Promise<T> {
+ *   let settled = false;
+ *   const done = () => {
+ *     settled = true;
+ *   };
+ *   promise.then(done, done);
+ *   for (let waited = 0; !settled; waited += stepMs) {
+ *     if (waited >= maxMs) throw new Error(`still waiting after ${String(maxMs)} ms`);
+ *     await advance(stepMs);
+ *   }
+ *   return promise;
+ * }
+ *
+ * await until(Promise.all(systems.map((system) => system.terminate())));
+ * ```
  */
 export class ManualScheduler implements Scheduler {
   #now: number;

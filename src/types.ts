@@ -31,10 +31,63 @@ export interface ActorRef<M> {
    * resolves the promise. Later replies become `askCompleted` dead letters.
    *
    * `R` can't be inferred from the protocol, so give it: `ref.ask<number>((replyTo) => ...)`, or
-   * annotate `replyTo` as `ActorRef<number>`.
+   * annotate `replyTo` as `ActorRef<number>`. Then the message and the reply typecheck against a
+   * union protocol with no casts.
+   *
+   * **Inside an actor, pipe an ask: don't await it.** An async `receive` holds the mailbox until it
+   * settles (decision 0002), so an actor that awaits an ask to one that asks it back waits until
+   * the ask times out. And a rejected awaited ask is a throw in `receive`: a failure, which the
+   * default supervision, `supervise.stop()`, answers by stopping the actor for good.
+   * `ctx.pipeToSelf(ref.ask(...), map)` keeps the mailbox open, and hands the reply or the
+   * failure to the actor as a message, as below. Under the testkit, a piped ask runs on virtual
+   * time (decision 0010). Outside an actor, as in a test, awaiting is fine, once something drives
+   * the scheduler: on a test kit, `await kit.settle()` before awaiting the reply.
    *
    * Asking an actor that has stopped times out rather than failing fast, because a remote ref
    * can't know either (decision 0009).
+   *
+   * @example
+   * ```ts
+   * import { actor, type ActorRef, type Result } from '@kylewillett/troupe';
+   *
+   * type InventoryMsg =
+   *   | { type: 'reserve'; sku: string; replyTo: ActorRef<boolean> }
+   *   | { type: 'stock'; sku: string; replyTo: ActorRef<number> };
+   * declare const inventory: ActorRef<InventoryMsg>;
+   *
+   * type OrderMsg =
+   *   | { type: 'place'; sku: string; replyTo: ActorRef<string> }
+   *   | { type: 'reserved'; replyTo: ActorRef<string>; result: Result<boolean> };
+   *
+   * // The customer's replyTo travels in the messages, never in state.
+   * const orders = actor<OrderMsg, { placed: number }>({
+   *   initial: { placed: 0 },
+   *   receive(state, msg, ctx) {
+   *     switch (msg.type) {
+   *       case 'place': {
+   *         const { sku, replyTo } = msg;
+   *         const asked = inventory.ask<boolean>((r) => ({ type: 'reserve', sku, replyTo: r }));
+   *         ctx.pipeToSelf(asked, (result) => ({ type: 'reserved', replyTo, result }));
+   *         return state;
+   *       }
+   *       case 'reserved':
+   *         if (!msg.result.ok) {
+   *           msg.replyTo.tell('inventory didn’t answer'); // a timeout is a message, not a crash
+   *           return state;
+   *         }
+   *         msg.replyTo.tell(msg.result.value ? 'placed' : 'out of stock');
+   *         return msg.result.value ? { placed: state.placed + 1 } : state;
+   *     }
+   *   },
+   * });
+   *
+   * // Outside an actor, an awaited ask is fine, and R types the reply.
+   * const stock: number = await inventory.ask<number>((replyTo) => ({
+   *   type: 'stock',
+   *   sku: 'mug',
+   *   replyTo,
+   * }));
+   * ```
    * @returns A promise of the first reply. It rejects with `AskTimeoutError` if none arrives in
    * time, with whatever `build` threw if it throws (and then nothing is sent), and with
    * `ActorSystemTerminatedError` once the system is terminating.
@@ -202,7 +255,13 @@ export type Signal =
 
 /**
  * An actor definition: an initial state and a reducer. Create one with `actor()`, and spawn it
- * as often as you like. State should be plain data (decision 0001).
+ * as often as you like.
+ *
+ * **State is plain data** (decision 0001): what JSON can hold, so numbers, strings, booleans,
+ * `null`, arrays and plain objects. Not refs, which carry functions, and not `Map`, `Set`, `Date`
+ * or class instances. Persistent actors snapshot their state, and Backstage shows it. Keep a set
+ * of ids as an array or a record, find children with `ctx.child(name)`, and carry a `replyTo`
+ * through the messages, as `ActorRef.ask`'s example does.
  */
 export interface ActorDef<M, S> {
   /**
@@ -213,6 +272,11 @@ export interface ActorDef<M, S> {
   /**
    * Handles one message and returns the next state. If it returns a promise, the actor takes no
    * other message until the promise settles (decision 0002).
+   *
+   * A throw, or a rejected promise, is a failure, for the actor's supervision: by default
+   * `supervise.stop()`, which stops it for good. So don't await an `ask` here. Pipe it with
+   * `ctx.pipeToSelf`, as `ActorRef.ask`'s example does, and the mailbox stays open while the
+   * reply is on its way.
    */
   receive(state: S, msg: M, ctx: ActorContext<M>): S | Promise<S>;
   /**
@@ -241,7 +305,12 @@ export interface ActorSystemOptions {
   name?: string;
   /** Where time and scheduling come from (decision 0003). Default `realScheduler()`. */
   scheduler?: Scheduler;
-  /** Where chance comes from, for backoff jitter (decision 0003). Default `Math.random`. */
+  /**
+   * Where chance comes from (decision 0003): backoff jitter, and on a cluster node its uid, whom it
+   * gossips with, and the jitter on its retries. Default `Math.random`. For runs that repeat, as on
+   * a `ManualScheduler`, give each system its own `seededRandom(n)` from `/testkit`, a seed per
+   * node. `createTestKit` does this for its system.
+   */
   random?: () => number;
   /** Where logs go. Default `consoleLogger("warn")`. */
   logger?: Logger;
@@ -461,6 +530,11 @@ export interface ActorSystem {
    * Stops every actor, children first, and resolves once the last one has terminated. After it's
    * called, `spawn` throws and every `tell` becomes a `terminated` dead letter. Calling it again
    * returns the same promise.
+   *
+   * It resolves only while something runs the system's scheduler. On a `ManualScheduler` nothing
+   * does on its own, so awaiting it hangs: on a test kit, `await kit.shutdown()` instead, and on a
+   * scheduler of your own, advance time until it resolves, as `ManualScheduler`'s example does. A cluster node's
+   * graceful leave runs on the scheduler's timers too (`Cluster.leave`).
    */
   terminate(): Promise<void>;
   /** Resolves once the system has terminated. */

@@ -63,6 +63,7 @@ aws s3 sync "${DIST}/" "${DEST}/" \
   --exclude "favicon.svg" \
   --exclude "apple-touch-icon.png" \
   --exclude "troupe-*" \
+  --exclude "llms.txt" \
   --cache-control "public, max-age=31536000, immutable"
 
 # 2) The brand files from brand/ (the favicon, touch icon and logos): their names never change,
@@ -75,6 +76,15 @@ aws s3 sync "${DIST}/" "${DEST}/" \
   --include "apple-touch-icon.png" \
   --include "troupe-*" \
   --cache-control "public, max-age=86400"
+
+# 2b) The guide for agents, llms.txt: its name never changes either, and it's UTF-8 text.
+echo "==> Uploading llms.txt (1 day cache)..."
+aws s3 sync "${DIST}/" "${DEST}/" \
+  --region "$REGION" \
+  --exclude "*" \
+  --include "llms.txt" \
+  --cache-control "public, max-age=86400" \
+  --content-type "text/plain; charset=utf-8"
 
 # 3) The pages (index.html and each page's folder's index.html): no caching, so a new deploy is picked
 #    up immediately.

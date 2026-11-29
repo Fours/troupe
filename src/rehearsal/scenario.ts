@@ -192,7 +192,11 @@ export interface ScenarioOptions {
   database?: { latencyMs?: readonly [number, number] };
   /** Which faults each seed's plan draws. Default none. */
   faults?: FaultOptions;
-  /** What each run is checked for. Default none. */
+  /**
+   * What each run is checked for, in this order. Default none. A failing seed is shrunk for the
+   * first one in the list its run violated (`Failure.invariant`), so put the one you most want a
+   * replay line for first.
+   */
   invariants?: readonly Invariant[];
   /** How long an actor may be busy on one message before the run stalls. Default 30,000. */
   stallAfterMs?: number;

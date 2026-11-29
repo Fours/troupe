@@ -26,7 +26,9 @@ const OPTIONS = new Set(['clock']);
  * when the clock says so.
  *
  * It judges expiry on `clock`, its own, which no node's clock is compared with (decision 0029).
- * Give a cluster on one `ManualScheduler` the scheduler's `now`, so leases expire in virtual time.
+ * **On virtual time, give it the scheduler's clock**: `inMemoryShardStore({ clock: () =>
+ * scheduler.now() })`. Left on `Date.now`, its leases expire in real time while the nodes run on
+ * virtual time, so shards stay put when a node dies, or move while it's alive.
  *
  * @param opts.clock The store's clock, in integer ms. Defaults to `Date.now`.
  */

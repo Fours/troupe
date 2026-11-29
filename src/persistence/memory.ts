@@ -51,6 +51,10 @@ interface SnapshotRow {
  * Events and snapshot states round-trip through JSON, as on the SQL backends, so a test on this
  * backend sees what Postgres would give back.
  *
+ * Its clock stamps each event's `timestamp`, and orders nothing. On virtual time, give it
+ * `clock: () => scheduler.now()`, or `kit.scheduler`'s, so the timestamps a test sees are the
+ * scheduler's and repeat from run to run.
+ *
  * @param opts.clock The wall clock for timestamps, in integer ms. Defaults to `Date.now`.
  */
 export function inMemoryPersistence(opts: { clock?: () => number } = {}): InMemoryPersistence {

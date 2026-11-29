@@ -55,13 +55,25 @@ export interface SeedResult {
 export interface Failure {
   /** The seed whose run failed. */
   readonly seed: number;
-  /** The invariant it was shrunk for: the first one that failed. */
+  /**
+   * The invariant it was shrunk for: the first in the scenario's `invariants` list that the run
+   * violated, and not ignored, which needn't be the one you're after. `violations` has every one,
+   * and the report's `failing` counts seeds per invariant. To shrink for an invariant of your own,
+   * list it first.
+   */
   readonly invariant: string;
   /** Every violation the seed's own run found that wasn't ignored. */
   readonly violations: readonly Violation[];
   /** The seed's own plan. */
   readonly plan: FaultPlan;
-  /** The smallest plan found that still fails `invariant`, and where it can end. */
+  /**
+   * The smallest plan found that still fails `invariant`, and where it can end. Each try is a
+   * whole run of the same seed on an edited plan, and only edits whose run still violates
+   * `invariant` are kept. Shrinking removes faults, in halves, then quarters, down to one at a
+   * time; then halves each fault's length and moves its start later; then cuts the run off just
+   * past the violation. It stops after `maxShrinkRuns` runs with what it has. The shrunk run may
+   * violate other invariants than the seed's own did.
+   */
   readonly shrunk: Shrunk;
   /** Replays the shrunk run. */
   readonly replay: string;

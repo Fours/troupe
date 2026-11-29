@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
@@ -29,6 +30,25 @@ function recordedData(name: string, files: readonly string[], load: () => unknow
   };
 }
 
+// The guide for agents, from the repo's root, where the package ships it too, served at the site's
+// root as llms.txt's convention has it (milestone 6, T5): in the build, and on the dev server.
+function llmsTxt(): Plugin {
+  const source = here('../llms.txt');
+  return {
+    name: 'llms-txt',
+    configureServer(server) {
+      server.middlewares.use('/llms.txt', (_req, res) => {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.end(readFileSync(source, 'utf8'));
+      });
+    },
+    generateBundle() {
+      this.addWatchFile(source);
+      this.emitFile({ type: 'asset', fileName: 'llms.txt', source: readFileSync(source, 'utf8') });
+    },
+  };
+}
+
 // Four pages: the demo, the write-up at how-it-works/, which loads none of the demo, festival
 // night at cluster/, which loads none of opening night's page, and Rehearsal at rehearsal/, whose
 // runs happen in a worker of their own.
@@ -41,6 +61,7 @@ export default defineConfig({
     react(),
     recordedData('writeup-data', SOURCE_FILES, loadWriteupData),
     recordedData('rehearsal-data', REHEARSAL_FILES, loadRehearsalData),
+    llmsTxt(),
   ],
   resolve: {
     alias: [

@@ -42,7 +42,44 @@ export interface Invariant {
   readonly name: string;
   /** The network modes it can be checked in. Default every mode. */
   readonly modes?: readonly NetworkMode[];
-  /** What it finds wrong with the run, or nothing. It mustn't change the history. */
+  /**
+   * What it finds wrong with the run, or nothing. It mustn't change the history.
+   *
+   * Operations overlap: one can begin before another ends, and their replies can arrive in either
+   * order. So compare an answer only with operations that completed before this one was invoked,
+   * never with everything completed before its own reply, or the check raises false alarms.
+   *
+   * @example
+   * ```ts
+   * import type { Invariant, Violation } from '@kylewillett/troupe/rehearsal';
+   *
+   * // A counter's count never drops: each answer is at least every answer for the same counter
+   * // that completed before this operation began.
+   * const countNeverDrops: Invariant = {
+   *   name: 'countNeverDrops',
+   *   check(history) {
+   *     const began = new Map<number, { id: string; floor: number }>();
+   *     const highest = new Map<string, number>(); // the highest answer completed, per counter
+   *     const found: Violation[] = [];
+   *     for (const e of history) {
+   *       // Skip the kinds it doesn't use, since a later version can add some.
+   *       if (e.kind === 'invoke') {
+   *         began.set(e.op, { id: e.entity.id, floor: highest.get(e.entity.id) ?? 0 });
+   *       } else if (e.kind === 'complete' && e.outcome === 'ok' && typeof e.reply === 'number') {
+   *         const op = began.get(e.op);
+   *         if (op === undefined) continue;
+   *         if (e.reply < op.floor) {
+   *           const message = `counter ${op.id} answered ${String(e.reply)}, below ${String(op.floor)}`;
+   *           found.push({ invariant: 'countNeverDrops', message, time: e.time, entity: `counter/${op.id}` });
+   *         }
+   *         highest.set(op.id, Math.max(highest.get(op.id) ?? 0, e.reply));
+   *       }
+   *     }
+   *     return found;
+   *   },
+   * };
+   * ```
+   */
   check(history: History): readonly Violation[];
 }
 
@@ -296,6 +333,11 @@ export interface AcknowledgedWritesOptions {
   /**
    * Whether an acknowledged write is among `journal`'s events, the journal as the run ended: how
    * to find a write from what it sent and its reply. Needed with `write`.
+   *
+   * Find the write's own event, by something it sent that its event keeps, such as an id. One
+   * that sums or counts a stream's events instead passes a lost write that later ones make up
+   * for. For a type whose events carry nothing to find them by, call `acknowledgedWritesKept()`
+   * with no options: it still checks every stream for gaps.
    */
   kept?: (write: AcknowledgedWrite, journal: readonly JournalEvent[]) => boolean;
   /**

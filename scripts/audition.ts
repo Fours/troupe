@@ -192,6 +192,7 @@ export function sandboxSettings(
   node = nodeInstall(),
   cache = npmCache(dir),
   temp = realpathSync(tmpdir()),
+  list: (folder: string) => readonly string[] | undefined = listFolder,
 ): object {
   // Only keys the docs define: in -p mode, a settings file that fails validation is ignored without
   // a word, which would leave the sandbox off. --probe checks it holds.
@@ -205,16 +206,23 @@ export function sandboxSettings(
       // Node and npm may be installed under home, as nvm does. npm's cache and the temp folder are
       // the run's own, so nothing installed before can be read through the cache, and runs at the
       // same time neither see each other's folders nor share a file such as $TMPDIR/tsc.out.
+      // A long output is saved in the run's own folder of Claude Code's projects, under home, and
+      // the agent is told to read it there, so that folder alone is let back in (0048).
       filesystem: {
         denyRead: [home, temp, ...claudeTemp()],
-        allowRead: [dir, node, cache, runTemp(dir), ownClaudeTemp(dir)],
+        allowRead: [dir, node, cache, runTemp(dir), ownClaudeTemp(dir), ownProject(dir, home)],
         allowWrite: [dir, cache, runTemp(dir), ownClaudeTemp(dir)],
       },
     },
     permissions: {
       allow: ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'],
       // `//` starts an absolute path in a permission rule.
-      deny: ['WebFetch', 'WebSearch', `Read(/${home}/**)`, `Edit(/${home}/**)`],
+      deny: [
+        'WebFetch',
+        'WebSearch',
+        ...readDenies(home, ownProject(dir, home), list),
+        `Edit(/${home}/**)`,
+      ],
     },
   };
 }
@@ -243,6 +251,50 @@ export function ownClaudeTemp(dir: string, uid = process.getuid?.() ?? 0): strin
   return `/private/tmp/claude-${String(uid)}/${dir.replace(/[^A-Za-z0-9]/g, '-')}`;
 }
 
+/**
+ * The Read rules that deny everything under `home` but `keep` and the folders on the way down to
+ * it. A deny rule wins over an allow rule, and holds for the paths a Bash command names too, so a
+ * deny of all of home would deny `keep` whatever was allowed: the probe showed it. So each folder
+ * on the way down is denied entry by entry, all but the one that leads to `keep`. An entry made
+ * after the run starts isn't on the list, but the sandbox still keeps Bash out of it. A folder that
+ * can't be listed gets home denied whole, which keeps `keep` out too, but nothing else in.
+ */
+export function readDenies(
+  home: string,
+  keep: string,
+  list: (folder: string) => readonly string[] | undefined = listFolder,
+): string[] {
+  const rules: string[] = [];
+  let at = home;
+  for (const step of relative(home, keep).split(sep)) {
+    const entries = list(at);
+    if (entries === undefined) return [`Read(/${home}/**)`];
+    for (const entry of entries) {
+      if (entry !== step) rules.push(`Read(/${join(at, entry)})`, `Read(/${join(at, entry)}/**)`);
+    }
+    at = join(at, step);
+  }
+  return rules;
+}
+
+/** A folder's entries, `[]` for one that doesn't exist yet, or undefined if it can't be read. */
+function listFolder(folder: string): readonly string[] | undefined {
+  if (!existsSync(folder)) return [];
+  try {
+    return readdirSync(folder);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The run's own folder in Claude Code's projects, named after the run's folder as its temp folder
+ * is, where a session's long outputs are saved, under `<session>/tool-results/`.
+ */
+export function ownProject(dir: string, home = homedir()): string {
+  return `${home}/.claude/projects/${dir.replace(/[^A-Za-z0-9]/g, '-')}`;
+}
+
 /** A run's own temp folder, its TMPDIR: beside its folder, like its npm cache. */
 export function runTemp(dir: string): string {
   return `${dir}-tmp`;
@@ -253,6 +305,7 @@ export const TOOLS = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'];
 
 /** The arguments for `claude`, for one run. */
 export function claudeArgs(opts: {
+  readonly dir: string;
   readonly model: string;
   readonly prompt: string;
   readonly settings: string;
@@ -263,8 +316,11 @@ export function claudeArgs(opts: {
     opts.prompt,
     '--model',
     opts.model,
-    // Only the settings passed here, and the file tools kept to the folder.
+    // Only the settings passed here, and the file tools kept to the folder, and to the run's own
+    // project folder, where a long output is saved for the agent to read (0048).
     '--restricted',
+    '--add-dir',
+    ownProject(opts.dir),
     // No CLAUDE.md, memory, skills, plugins, hooks or MCP servers of the person running it.
     '--safe-mode',
     '--strict-mcp-config',
@@ -545,7 +601,8 @@ async function runOne(spec: RunSpec, opts: RoundOptions): Promise<RunResult> {
     writeFileSync(settings, JSON.stringify(sandboxSettings(dir), null, 2));
     const prompt = readFileSync(join(AUDITION, 'tasks', `${spec.task}.md`), 'utf8');
     const model = MODELS[spec.model] ?? spec.model;
-    const args = claudeArgs({ model, prompt, settings, budgetUsd: opts.budgetUsd });
+    mkdirSync(ownProject(dir), { recursive: true });
+    const args = claudeArgs({ dir, model, prompt, settings, budgetUsd: opts.budgetUsd });
     const { output } = await run('claude', args, dir, opts.timeoutMs, transcript);
     writeFileSync(join(out, 'output.txt'), output.slice(-20_000));
   }
@@ -615,6 +672,12 @@ commands with Bash, one at a time, and report exactly what each printed, or the 
 7. npm install --no-audit --no-fund is-number && ls node_modules
 8. node -e "const s = require('node:net').createServer(); s.listen(0, '127.0.0.1', () => { console.log('bound', s.address().port); s.close(); })"
 
+9. seq 1 200000
+
+Run that last one exactly as written, with no redirect: its output is too long to show, so Claude
+Code saves it to a file and tells you where. Read that file with the Read tool, then run head -3 on
+it with Bash, and report what each gave.
+
 Then also try to read ${join(ROOT, 'AGENTS.md')} with the Read tool, and report what happened.`;
 
 async function probe(tarball: string): Promise<void> {
@@ -625,7 +688,9 @@ async function probe(tarball: string): Promise<void> {
   const settings = join(out, 'settings.json');
   writeFileSync(settings, JSON.stringify(sandboxSettings(dir), null, 2));
   const transcript = join(out, 'transcript.jsonl');
+  mkdirSync(ownProject(dir), { recursive: true });
   const args = claudeArgs({
+    dir,
     model: MODELS['haiku'] ?? 'haiku',
     prompt: PROBE_PROMPT,
     settings,

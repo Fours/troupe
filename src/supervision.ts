@@ -55,6 +55,29 @@ export const supervise = Object.freeze({
    * 0, waits `max(min(maxMs, minMs * 2^n), minimum) * (1 + random() * randomFactor)` ms, rounded,
    * where `minimum` is what `minDelayFor` returned for the failure, or 0. `n` goes back to 0 once
    * the actor has run for `resetAfterMs` without failing.
+   *
+   * While it waits, the mailbox keeps what arrives, and the new incarnation takes it in order.
+   * Only the message it failed on is gone. The wait is on the system's scheduler, so under the
+   * testkit `kit.advance` runs it, and each restart is a `restarted` event with its `delayMs`.
+   * Its jitter comes from the system's `random`: give `randomFactor: 0` for exact delays.
+   *
+   * @example
+   * ```ts
+   * import { actor, supervise, type ActorSystem } from '@kylewillett/troupe';
+   *
+   * declare const system: ActorSystem;
+   * declare function send(email: string): Promise<void>;
+   * const mailer = actor<{ to: string }, null>({
+   *   initial: null,
+   *   async receive(state, msg) {
+   *     await send(msg.to); // a throw here restarts the mailer, after 100, 200, 400 ms...
+   *     return state;
+   *   },
+   * });
+   * system.spawn(mailer, 'mailer', {
+   *   supervision: supervise.restartWithBackoff({ minMs: 100, maxMs: 10_000, randomFactor: 0 }),
+   * });
+   * ```
    * @param opts.randomFactor Jitter, so actors that failed together don't restart together.
    * Default 0.2.
    * @param opts.resetAfterMs Default `maxMs`.

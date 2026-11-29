@@ -11,9 +11,15 @@ import { root } from './helpers/exports.js';
 
 const ENTRIES: Record<string, string> = {
   '@kylewillett/troupe': 'src/index.js',
+  '@kylewillett/troupe/testkit': 'src/testkit/index.js',
   '@kylewillett/troupe/persistence': 'src/persistence/index.js',
   '@kylewillett/troupe/rehearsal': 'src/rehearsal/index.js',
 };
+
+/** The ts blocks in `text`. */
+function tsBlocks(text: string): string[] {
+  return [...text.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1] ?? '');
+}
 
 /** The ts blocks of the README's `## heading` section, its subsections included. */
 function blocks(heading: string): string[] {
@@ -21,8 +27,7 @@ function blocks(heading: string): string[] {
   const start = readme.indexOf(`\n## ${heading}\n`);
   if (start < 0) throw new Error(`README.md has no ## ${heading}`);
   const end = readme.indexOf('\n## ', start + 1);
-  const section = readme.slice(start, end < 0 ? undefined : end);
-  return [...section.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1] ?? '');
+  return tsBlocks(readme.slice(start, end < 0 ? undefined : end));
 }
 
 /** `code` with the package's entry points as paths into src/. */
@@ -80,5 +85,42 @@ describe('the README’s Rehearsal section', () => {
     } finally {
       log.mockRestore();
     }
+  }, 60_000);
+});
+
+// llms.txt, the guide for agents (milestone 6, T5), as written: its ts blocks, in order, are one
+// program that typechecks and runs, with assertions of its own.
+describe('llms.txt', () => {
+  const text = readFileSync(`${root}llms.txt`, 'utf8');
+  const code = tsBlocks(text);
+  const written = join(dir, 'llms-written.ts');
+  writeFileSync(written, code.join('\n'));
+  const file = join(dir, 'llms.ts');
+  writeFileSync(file, onSource(code.join('\n')));
+
+  // An agent's tools cut a long read to a preview (decision 0048), which the README's 50 KB never
+  // got past, so the guide stays well under the 30,000 characters Claude Code shows in full.
+  it('is short enough to read in one go, and names the README sections it points to', () => {
+    expect(text.length).toBeLessThan(20_000);
+    expect(code.length).toBeGreaterThanOrEqual(3);
+    const readme = readFileSync(`${root}README.md`, 'utf8');
+    for (const heading of [
+      'The testkit',
+      'Persistent actors',
+      'Clusters',
+      'Rehearsal',
+      'Pitfalls',
+    ]) {
+      expect(text).toContain(heading);
+      expect(readme).toContain(`\n## ${heading}\n`);
+    }
+  });
+
+  it('typechecks, with the editor config’s strict options', { timeout: 30_000 }, () => {
+    expect(typecheck(written)).toEqual([]);
+  });
+
+  it('runs, and its assertions hold', async () => {
+    await expect(import(file)).resolves.toBeDefined();
   }, 60_000);
 });

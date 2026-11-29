@@ -24,7 +24,13 @@ export interface ProjectionOptions {
    * message events, what it tells before any `await` of its own has the projection as its sender.
    */
   handle(event: StoredEvent): void | Promise<void>;
-  /** How long to wait after a batch that wasn't full, in ms. A positive integer. Default 1,000. */
+  /**
+   * How long to wait after a batch that wasn't full, in ms. A positive integer. Default 1,000.
+   *
+   * It's on the system's scheduler, so a test on the testkit doesn't lower it to see events
+   * sooner: `await kit.advance(1_000)` runs the next poll at once, on virtual time. Set it for
+   * production's sake alone.
+   */
   pollMs?: number;
   /** The most events per read. A positive integer. Default 100. */
   batchSize?: number;
@@ -65,17 +71,27 @@ type Poll = typeof POLL;
  * Follows a tag through the journal and hands each event to `handle`, in offset order. It's an
  * actor: spawn and supervise it like any other. On start and on every restart, it loads its stored
  * offset. Then it reads a batch after that offset, handles the events one at a time, and saves the
- * offset of the last one. A full batch reads again at once, and a short one waits `pollMs`.
+ * offset of the last one, once all of them are handled. A full batch reads again at once, and a
+ * short one waits `pollMs`. So an event written now is handled by the next poll, within `pollMs`.
  *
  * A failure in `handle`, or in loading or saving the offset, goes to supervision. A restart reloads
  * the stored offset, so the failed batch runs again: delivery is at least once.
  *
  * @example
+ * ```ts
+ * import { supervise, type ActorSystem } from '@kylewillett/troupe';
+ * import { inMemoryPersistence, projection, type StoredEvent } from '@kylewillett/troupe/persistence';
+ *
+ * declare const system: ActorSystem;
+ * declare const totals: { add(event: StoredEvent): Promise<void> }; // a read model of your own
+ * const persistence = inMemoryPersistence();
+ *
  * system.spawn(
  *   projection({ name: 'balances', persistence, tag: 'account', handle: (e) => totals.add(e) }),
  *   'balances',
  *   { supervision: supervise.restartWithBackoff({ minMs: 200, maxMs: 5_000 }) },
  * );
+ * ```
  * @throws TypeError for options that can't be used, unknown fields included.
  */
 export function projection(opts: ProjectionOptions): ActorDef<never, ProjectionState> {

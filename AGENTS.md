@@ -181,7 +181,9 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     persistence/contract.ts is the journal contract every backend runs, and
                     cluster/shard-store-contract.ts the shard stores';
                     node/ tests the Node-only backends, lint.test.ts the lint config's boundaries,
-                    readme.test.ts typechecks and runs the README's Rehearsal section against src/,
+                    readme.test.ts typechecks and runs the README's Rehearsal section and
+                    llms.txt's code against src/, examples.test.ts typechecks every @example in
+                    src/,
                     package.test.ts the export lists that 1.0 promises (0039), and api.test.ts
                     the API reports: the entry point list against package.json, and the check
                     failing on a changed shape, on a build of the core of its own (0046)
@@ -270,6 +272,8 @@ bench/              the benchmark (0019), run by Node with type stripping agains
                     cluster.ts has the cluster rows: the bench joins bench/peer.ts, or three
                     examples/cluster/ nodes, as a node that only routes
 docs/               roadmap, milestone specs, decision records, and api/, the API reports (0046)
+llms.txt            the guide for agents (T5 of milestone 6, 0048): in the package and at the
+                    site's root, its code typechecked and run by test/readme.test.ts
 ```
 
 ## Rules that must hold
@@ -303,7 +307,7 @@ docs/               roadmap, milestone specs, decision records, and api/, the AP
 - Keep functions small and pure where possible. I/O and scheduling belong at the edges.
 - No function in `src/` has a complexity over 15, which lint enforces. Split one that grows past it into named steps, or for a list of independent checks into a table or groups. Don't add an exception.
 - Write comments that explain why, not what.
-- Every public export has a TSDoc comment.
+- Every public export has a TSDoc comment. An `@example` is a ```` ```ts ```` block that imports what it uses, or `declare`s it, and `test/examples.test.ts` typechecks it. Agents read the declarations more than the README (0048), so a warning that matters goes on the declaration it's about.
 
 ## Commits
 

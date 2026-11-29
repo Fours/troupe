@@ -3,7 +3,7 @@
 // packed offline, so the test needs no network and no build.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
   claudeArgs,
   folderProblems,
   prepareFolder,
+  readDenies,
   sandboxSettings,
   summarize,
   tarballFiles,
@@ -99,6 +100,7 @@ describe('a run’s folder', () => {
 
 describe('the agent', () => {
   const args = claudeArgs({
+    dir: '/tmp/run',
     model: 'claude-haiku-5-5',
     prompt: 'a task',
     settings: '/s.json',
@@ -119,6 +121,10 @@ describe('the agent', () => {
     expect(args[args.indexOf('--max-budget-usd') + 1]).toBe('5');
   });
 
+  it('lets the file tools into the run’s own project folder, where long outputs are saved', () => {
+    expect(args[args.indexOf('--add-dir') + 1]).toBe(`${homedir()}/.claude/projects/-tmp-run`);
+  });
+
   it('has files and Bash, and no web tools or subagents', () => {
     expect(args[args.indexOf('--tools') + 1]).toBe(TOOLS.join(','));
     for (const tool of ['WebFetch', 'WebSearch', 'Agent', 'Task'])
@@ -134,6 +140,12 @@ describe('the agent', () => {
       '/Users/someone/.nvm/v26',
       '/tmp/run-npm-cache',
       '/tmp',
+      (folder) =>
+        ({
+          '/Users/someone': ['.ssh', '.claude', 'code'],
+          '/Users/someone/.claude': ['projects', 'settings.json'],
+          '/Users/someone/.claude/projects': ['-Users-someone-code'],
+        })[folder] ?? [],
     ) as {
       sandbox: {
         enabled: boolean;
@@ -161,6 +173,7 @@ describe('the agent', () => {
         '/tmp/run-npm-cache',
         '/tmp/run-tmp',
         `/private/tmp/claude-${uid}/-tmp-run`,
+        '/Users/someone/.claude/projects/-tmp-run',
       ],
       allowWrite: [
         '/tmp/run',
@@ -172,9 +185,22 @@ describe('the agent', () => {
     expect(settings.permissions.deny).toEqual([
       'WebFetch',
       'WebSearch',
-      'Read(//Users/someone/**)',
+      'Read(//Users/someone/.ssh)',
+      'Read(//Users/someone/.ssh/**)',
+      'Read(//Users/someone/code)',
+      'Read(//Users/someone/code/**)',
+      'Read(//Users/someone/.claude/settings.json)',
+      'Read(//Users/someone/.claude/settings.json/**)',
+      'Read(//Users/someone/.claude/projects/-Users-someone-code)',
+      'Read(//Users/someone/.claude/projects/-Users-someone-code/**)',
       'Edit(//Users/someone/**)',
     ]);
+  });
+
+  it('denies all of home when a folder on the way to the run’s own project can’t be listed', () => {
+    expect(
+      readDenies('/Users/someone', '/Users/someone/.claude/projects/-tmp-run', () => undefined),
+    ).toEqual(['Read(//Users/someone/**)']);
   });
 });
 

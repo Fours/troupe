@@ -60,3 +60,13 @@ for (const { path, url } of PAGES) {
     if (!LOCAL) expect(code).toContain('phc_');
   });
 }
+
+// The guide for agents (milestone 6, T5), at the site's root, as the package ships it.
+test('/llms.txt is the guide for agents, as plain text', async ({ request }) => {
+  const res = await request.get('/llms.txt');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toMatch(/^text\/plain/);
+  const text = await res.text();
+  expect(text.startsWith('# Troupe\n')).toBe(true);
+  expect(text).toContain('## Test on the testkit, never on real time');
+});

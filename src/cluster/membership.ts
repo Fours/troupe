@@ -99,6 +99,9 @@ export interface Cluster {
   /**
    * Resolves once this node is in the cluster: a member that was up let it in, or it formed the
    * cluster as the first seed. Rejects if the node leaves, is downed or terminates first.
+   *
+   * Joining takes gossip and timers on the system's scheduler, so on a `ManualScheduler` it
+   * resolves only while you advance time, as `ManualScheduler`'s example does.
    */
   readonly whenUp: Promise<void>;
   /** Entity types, and refs to their entities (decision 0030). */
@@ -110,6 +113,11 @@ export interface Cluster {
    * no other node hosts is stopped, and its lease released. Resolves once the node has left.
    * `system.terminate()` does the same, once everything under `/user` has stopped. Calling it
    * again returns the same promise.
+   *
+   * The handoff runs on the system's scheduler, so on a `ManualScheduler` awaiting it alone
+   * hangs: advance time until it resolves, as `ManualScheduler`'s example does. A message sent the
+   * moment it resolves can still be routed to this node by one that hasn't yet heard it left, and
+   * is lost, so ask with a timeout and try again, as across any failover.
    */
   leave(): Promise<void>;
 }
