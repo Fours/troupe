@@ -57,6 +57,9 @@ npm run test:e2e    # builds the package and the demo, then Playwright in Chromi
 npm run check:package  # after build, from a clean dist/: the tarball, the API reports, publint
                        # and attw
 npm run api         # builds, then rewrites the API reports in docs/api/ (0046)
+npm run mutate      # Stryker on the invariants and the actor core, a score per file (0047):
+                    # --target invariants|core, --incremental, --record. Minutes, never in CI
+                    # on a push; the Mutation workflow runs it on demand
 scripts/smoke-published.sh [version|tgz]  # the README's quick start and Rehearsal example from npm,
                                           # in Docker, on Node 22, 24 and 26
 npm run deploy      # the demo site to troupe.kylewillett.com; needs AWS, see DEPLOY.md
@@ -162,7 +165,8 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     (chaos.test.ts), the simulated database, its faults and both contract
                     suites on it (database.test.ts), plans and streams (plan.test.ts), the
                     history (history.test.ts), each invariant passing and failing
-                    (invariants.test.ts), and milestone 4's in-process invariant scenario on
+                    (invariants.test.ts) and at its edges, on histories built by hand
+                    (invariants-edges.test.ts), and milestone 4's in-process invariant scenario on
                     Rehearsal over 1,000 seeds, with the store that grants held leases it catches
                     (invariant.test.ts), shrinking, the replay line and rehearse
                     (rehearse.test.ts), and each planted bug's recorded hunt replayed
@@ -239,6 +243,7 @@ scripts/            run by Node with type stripping: write-sql.ts ships table SQ
                     check-pack.ts checks the tarball, check-release-tag.ts the release tag,
                     cluster-smoke.ts the Docker Compose demo,
                     rehearse.ts npm run rehearse, across worker processes,
+                    mutate.ts npm run mutate, with vitest.mutate.config.ts (0047),
                     record-runs.ts the planted bugs' failing runs for /rehearsal/ (0044),
                     smoke-published.sh runs the quick start and the Rehearsal example against
                     the published package,
@@ -274,6 +279,7 @@ docs/               roadmap, milestone specs, decision records, and api/, the AP
 - Use `expectTypeOf` type tests for API typing claims, such as variance and inference.
 - Keep line coverage on `src/` at 90% or higher.
 - Prove that the important tests can fail. After a task's tests pass, temporarily break each key behaviour, such as message ordering, a timer generation check or a restart limit. Check that a test fails, then restore the code, and say in the commit message what you broke.
+- When you change `src/rehearsal/invariants.ts` or the actor core (`cell.ts`, `dispatcher.ts`, `supervision.ts`, `timers.ts`, `ask.ts`), run `npm run mutate -- --target <invariants|core>`. Kill each new survivor with a test, or add it to [0047](docs/decisions/0047-mutation-testing-on-demand.md)'s list of equivalent mutants with why. Build what a test checks inside the test, never at module level: Stryker turns a mutant on only once a test file has loaded.
 - Check runtime behaviour instead of assuming it. Before you design around how promises, microtasks or timers order themselves, run a quick probe on the installed Node, and turn what you find into a test.
 
 ## Style

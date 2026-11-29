@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { actor } from '../src/actor.js';
 import { ActorNameError, NotAChildError } from '../src/errors.js';
+import { hooksOf, inspectSystem } from '../src/internal.js';
 import { createTestKit, type TestKit } from '../src/testkit/kit.js';
 import type { ActorContext, ActorRef, AnyRef } from '../src/types.js';
 import { idle, tree, watcher } from './helpers/actors.js';
@@ -430,6 +431,78 @@ describe('failures stop the actor', () => {
     expect(kit.logs.map((l) => l.msg)).toEqual([
       'postStop threw; stopping anyway',
       'postStop rejected; stopping anyway',
+    ]);
+  });
+});
+
+// Found by mutation testing (decision 0047).
+describe('stop, at its edges', () => {
+  /** An actor whose one child holds its postStop on `gate`, so the parent waits, stopping. */
+  function waitingParent(gate: Promise<void>) {
+    const child = actor<never, null>({
+      initial: null,
+      receive: (s) => s,
+      onSignal: async (s, signal) => {
+        if (signal.type === 'postStop') await gate;
+        return s;
+      },
+    });
+    return actor<string, null>({
+      initial: (ctx) => {
+        ctx.spawn(child, 'child');
+        return null;
+      },
+      receive: (s) => s,
+    });
+  }
+
+  it('stops itself when it passes its own ref', async () => {
+    const kit = createTestKit();
+    const ref = kit.system.spawn(
+      actor<string, null>({
+        initial: null,
+        receive: (s, _msg, ctx) => {
+          ctx.stop(ctx.self);
+          return s;
+        },
+      }),
+      'self',
+    );
+    ref.tell('stop');
+    await kit.settle();
+    expect(kit.events.filter((e) => e.type === 'stopped')).toMatchObject([{ path: '/user/self' }]);
+    expect(kit.logs).toEqual([]);
+  });
+
+  it('dead-letters a tell while it waits for its children, and queues nothing for a second stop', async () => {
+    const kit = createTestKit();
+    const gate = deferred();
+    const hooks = hooksOf(kit.system);
+    const ref = kit.system.spawn(waitingParent(gate.promise), 'w');
+    await kit.settle();
+    kit.system.stop(ref);
+    kit.scheduler.runReady();
+    expect(kit.events.some((e) => e.type === 'stopped' && e.path === '/user/w')).toBe(false);
+
+    ref.tell('late');
+    expect(kit.events.filter((e) => e.type === 'deadLetter')).toMatchObject([
+      { recipient: '/user/w', message: 'late', reason: 'stopped' },
+    ]);
+    // Already stopping: neither another stop nor a stop when idle gives it anything to do.
+    kit.system.stop(ref);
+    hooks.stopWhenIdle(ref);
+    expect(kit.scheduler.runReady()).toBe(0);
+    expect(
+      inspectSystem(kit.system)
+        .walk()
+        .find((c) => c.path === '/user/w')?.depth,
+    ).toBe(0);
+
+    gate.resolve();
+    await kit.settle();
+    expect(kit.events.filter((e) => e.type === 'stopped').map((e) => e.path)).toEqual([
+      '/user/w/child',
+      '/user/w',
     ]);
   });
 });

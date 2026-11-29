@@ -6,6 +6,7 @@ import { createTestKit, type TestKit } from '../src/testkit/kit.js';
 import { seededRandom } from '../src/testkit/random.js';
 import type { ActorContext, ActorRef, AnyRef, SystemEvent } from '../src/types.js';
 import { idle, tree, watcher } from './helpers/actors.js';
+import { deferred } from './helpers/deferred.js';
 
 type Msg =
   | { type: 'add'; n: number }
@@ -774,5 +775,161 @@ describe('preRestart and postStop failures', () => {
     await kit.settle();
     expect(ofType(kit, 'stopped')).toMatchObject([{ path: '/user/w' }]);
     expect(kit.logs.map((l) => l.msg)).toEqual(['actor failed', 'postStop threw; stopping anyway']);
+  });
+});
+
+// Found by mutation testing (decision 0047): each pins something a mutant of the core changed
+// without any test noticing.
+describe('supervision, at its edges', () => {
+  it('waits for the children as well as the delay before the next incarnation starts', async () => {
+    const kit = createTestKit();
+    const gate = deferred();
+    let initials = 0;
+    // A child whose postStop outlasts the parent's backoff delay.
+    const slow = actor<never, null>({
+      initial: null,
+      receive: (s) => s,
+      onSignal: async (s, signal) => {
+        if (signal.type === 'postStop') await gate.promise;
+        return s;
+      },
+    });
+    const ref = kit.system.spawn(
+      actor<string, null>({
+        initial: (ctx) => {
+          initials++;
+          ctx.spawn(slow, 'slow');
+          return null;
+        },
+        receive: () => {
+          throw new Error('boom');
+        },
+      }),
+      'w',
+      { supervision: supervise.restartWithBackoff({ minMs: 10, maxMs: 10, randomFactor: 0 }) },
+    );
+    await kit.settle();
+    ref.tell('go');
+    // settle would wait for the child's postStop, which only the gate ends.
+    kit.scheduler.runReady();
+    kit.scheduler.advanceTo(kit.scheduler.now() + 50);
+    expect(ofType(kit, 'restarted')).toEqual([]);
+    expect(initials).toBe(1);
+    gate.resolve();
+    await kit.settle();
+    expect(ofType(kit, 'restarted')).toMatchObject([{ path: '/user/w', delayMs: 10 }]);
+    expect(initials).toBe(2);
+  });
+
+  it('sets no timer for a restart with no delay, and restarts in the same turn', async () => {
+    const kit = createTestKit();
+    const log: string[] = [];
+    const ref = kit.system.spawn(worker({ log }), 'w', { supervision: supervise.restart() });
+    await kit.settle();
+    ref.tell(fail());
+    // One task: the dispatcher's drain, which fails, restarts and runs initial again.
+    expect(kit.scheduler.runReady()).toBe(1);
+    expect(kit.scheduler.pendingTimers()).toBe(0);
+    expect(log).toEqual(['initial', 'preRestart 0 boom', 'initial']);
+  });
+
+  it('stops the children of a restarted incarnation when it stops', async () => {
+    const kit = createTestKit();
+    const log: string[] = [];
+    const ref = kit.system.spawn(worker({ log, kids: ['a'] }), 'w', {
+      supervision: supervise.restart(),
+    });
+    ref.tell(fail());
+    await kit.settle();
+    kit.system.stop(ref);
+    await kit.settle();
+    expect(log).toEqual([
+      'initial',
+      'preRestart 0 boom',
+      'a postStop',
+      'initial',
+      'a postStop',
+      'postStop 0',
+    ]);
+    expect(ofType(kit, 'stopped').map((e) => e.path)).toEqual([
+      '/user/w/a',
+      '/user/w/a',
+      '/user/w',
+    ]);
+  });
+
+  it('names the actor when a stale ctx spawns', async () => {
+    const kit = createTestKit();
+    const ctxs: ActorContext<Msg>[] = [];
+    const ref = kit.system.spawn(worker({ ctxs }), 'w', { supervision: supervise.restart() });
+    ref.tell(fail());
+    await kit.settle();
+    expect(() => ctxs[0]?.spawn(idle)).toThrow(
+      new ActorStoppedError(
+        "/user/w: this incarnation has stopped or restarted, so it can't spawn",
+      ),
+    );
+  });
+
+  it('keeps the failure it stopped for when a stop was already queued', async () => {
+    const kit = createTestKit();
+    const ref = kit.system.spawn(worker({ kids: ['a'] }), 'w');
+    await kit.settle();
+    // The rejection comes after the stop is queued, so the stop is handled while the actor is
+    // already stopping for its failure, waiting for its child.
+    ref.tell({ type: 'failAsync', error: 'boom' });
+    kit.scheduler.runReady();
+    kit.system.stop(ref);
+    await kit.settle();
+    expect(ofType(kit, 'stopped').at(-1)).toMatchObject({ path: '/user/w', failure: 'boom' });
+  });
+
+  it('asks minDelayFor, and logs nothing when it returns 0 or undefined', async () => {
+    const kit = createTestKit();
+    const strategy = supervise.restartWithBackoff({
+      minMs: 100,
+      maxMs: 1000,
+      randomFactor: 0,
+      resetAfterMs: 60_000,
+      minDelayFor: (failure) => (typeof failure === 'number' ? failure : undefined),
+    });
+    const ref = kit.system.spawn(worker(), 'w', { supervision: strategy });
+    for (const failure of [0, 'no minimum']) {
+      ref.tell(fail(failure));
+      await kit.settle();
+      await advance(kit, 1000);
+    }
+    expect(ofType(kit, 'restarted').map((e) => e.delayMs)).toEqual([100, 200]);
+    expect(kit.logs.map((l) => l.msg)).toEqual(['actor failed', 'actor failed']);
+  });
+
+  it('logs the error a preRestart or postStop threw or rejected with', async () => {
+    for (const how of ['throw', 'reject'] as const) {
+      const kit = createTestKit();
+      const broke = new Error(`${how} broke`);
+      const ref = kit.system.spawn(
+        actor<string, null>({
+          initial: null,
+          receive: () => {
+            throw new Error('boom');
+          },
+          onSignal: () => {
+            if (how === 'throw') throw broke;
+            return Promise.reject(broke);
+          },
+        }),
+        'w',
+        { supervision: supervise.restart({ maxRestarts: 1 }) },
+      );
+      ref.tell('restart');
+      ref.tell('stop');
+      await kit.settle();
+      const verb = how === 'throw' ? 'threw' : 'rejected';
+      const logged = kit.logs.filter((l) => l.msg !== 'actor failed');
+      expect(logged.map((l) => [l.msg, l.fields?.error])).toEqual([
+        [`preRestart ${verb}; restarting anyway`, broke],
+        [`postStop ${verb}; stopping anyway`, broke],
+      ]);
+    }
   });
 });

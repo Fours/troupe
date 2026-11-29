@@ -108,8 +108,8 @@ Do these in order. Each one ends with passing tests.
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. The API report | Done | |
-| T2. Mutation testing | Not started | |
+| T1. The API report | Done | 70a3e63 |
+| T2. Mutation testing | In progress | |
 | T3. Splitting Rehearsal's complex functions | Not started | |
 | T4. Audition, round one | Not started | |
 | T5. The fixes, the guide for agents, and round two | Not started | |
@@ -140,9 +140,9 @@ Write [0047](#decision-records).
 
 **Done when:**
 
-- [ ] `npm run mutate` runs both targets and prints a score per file
-- [ ] Every surviving mutant is killed by a new or stronger test, or listed in 0047 as equivalent, with why
-- [ ] The final run's scores are in `docs/decisions/data/`, and 0047's Evidence has the scores before and after
+- [x] `npm run mutate` runs both targets and prints a score per file
+- [x] Every surviving mutant is killed by a new or stronger test, or listed in 0047 as equivalent, with why
+- [x] The final run's scores are in `docs/decisions/data/`, and 0047's Evidence has the scores before and after
 - [ ] The job runs in CI on demand, and passed once
 
 ### T3. Splitting Rehearsal's complex functions

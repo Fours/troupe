@@ -53,7 +53,11 @@ describe("the write-up's record links", () => {
   // record the hunt added. 0039 comes with 1.0, in T9. 0045, Backstage for a page to embed, made
   // alongside milestone 5 for Steadfast, is told where Backstage is, in the browser section.
   // Milestone 6's hardening comes after 1.0, in What's next.
-  const ELSEWHERE: Readonly<Record<string, string>> = { '0045': 'browser', '0046': 'next' };
+  const ELSEWHERE: Readonly<Record<string, string>> = {
+    '0045': 'browser',
+    '0046': 'next',
+    '0047': 'next',
+  };
   it('cite every record from 0033 on in the Rehearsal section', () => {
     const section = (id: string) => {
       const start = WRITEUP.indexOf(`<section id="${id}"`);

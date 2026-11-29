@@ -11,3 +11,7 @@ bench/results/
 demo/dist/
 test-results/
 playwright-report/
+# Mutation testing's reports and Stryker's sandboxes (npm run mutate, decision 0047).
+mutation/
+.stryker-tmp/
+stryker.log

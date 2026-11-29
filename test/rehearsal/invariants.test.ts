@@ -48,26 +48,30 @@ function ledger(persistence: Persistence, id: string, bug?: 'forgets' | 'stale')
 
 const LEDGERS = ['a', 'b', 'c', 'd'];
 
-const kept = invariants.acknowledgedWritesKept({
-  write: 'deposit',
-  kept: (write, journal) => {
-    const { amount } = write.messages[0] as { amount: number };
-    return journal.some(
-      (e) =>
-        e.persistenceId === write.entity.id && (e.event as { amount: number }).amount === amount,
-    );
-  },
-});
-const fresh = invariants.noStaleReads({
-  read: 'balance',
-  write: 'deposit',
-  position: (reply) =>
-    typeof reply === 'number' ? reply : (reply as { balance?: number } | null)?.balance,
-});
-const ALL: readonly Invariant[] = [
+// Built in each test, never at module level: mutation testing turns a mutant on only once a test
+// file has loaded (decision 0047), so an invariant built at load would be checked unmutated.
+const kept = (): Invariant =>
+  invariants.acknowledgedWritesKept({
+    write: 'deposit',
+    kept: (write, journal) => {
+      const { amount } = write.messages[0] as { amount: number };
+      return journal.some(
+        (e) =>
+          e.persistenceId === write.entity.id && (e.event as { amount: number }).amount === amount,
+      );
+    },
+  });
+const fresh = (): Invariant =>
+  invariants.noStaleReads({
+    read: 'balance',
+    write: 'deposit',
+    position: (reply) =>
+      typeof reply === 'number' ? reply : (reply as { balance?: number } | null)?.balance,
+  });
+const all = (): readonly Invariant[] => [
   invariants.oneLiveInstance(),
-  kept,
-  fresh,
+  kept(),
+  fresh(),
   invariants.atMostOnce(),
   invariants.orderPerPair(),
   invariants.recovers({ withinMs: 15_000 }),
@@ -120,7 +124,7 @@ function bank(
           );
         }
       },
-      invariants: opts.invariants ?? ALL,
+      invariants: opts.invariants ?? all(),
       ...opts.extra,
     },
     internals,
@@ -268,7 +272,7 @@ describe('the built-in invariants', () => {
   });
 
   it('acknowledgedWritesKept: fails for a deposit acknowledged and never written', async () => {
-    const { violations } = await bank({ bug: 'forgets', invariants: [kept] }).run({
+    const { violations } = await bank({ bug: 'forgets', invariants: [kept()] }).run({
       seed: 1,
       plan: [],
     });
@@ -294,7 +298,7 @@ describe('the built-in invariants', () => {
 
   it('acknowledgedWritesKept: fails for a journal stream with a gap', async () => {
     const run = await bank().run({ seed: 1, plan: [] });
-    expect(kept.check(run.history)).toEqual([]);
+    expect(kept().check(run.history)).toEqual([]);
     // Take the second event of one stream out of the journal.
     const history = run.history.map((e): HistoryEntry => {
       if (e.kind !== 'journal') return e;
@@ -307,7 +311,7 @@ describe('the built-in invariants', () => {
   });
 
   it('noStaleReads: fails for a read that misses a deposit completed before it began', async () => {
-    const { violations } = await bank({ bug: 'stale', invariants: [fresh] }).run({
+    const { violations } = await bank({ bug: 'stale', invariants: [fresh()] }).run({
       seed: 1,
       plan: [],
     });
@@ -503,7 +507,7 @@ describe('the built-in invariants', () => {
       leases: { ttlMs: 10_000, renewMs: 1_000, marginMs: 100 },
       downAfterMs: 60_000,
       extra: { durationMs: 60_000, quietMs: 20_000 },
-      invariants: [invariants.oneLiveInstance(), kept, fresh],
+      invariants: [invariants.oneLiveInstance(), kept(), fresh()],
     });
     const plan: FaultPlan = [
       { at: 5_000, drift: 'node-1', ppm: -100_000, ms: 30_000 },

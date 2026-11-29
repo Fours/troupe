@@ -351,3 +351,83 @@ describe('timers', () => {
     expect(probe.messages()).toEqual(['filler@10']);
   });
 });
+
+// Found by mutation testing (decision 0047).
+describe('timers, at their edges', () => {
+  it('cancels the timer it replaces, so only one is scheduled', async () => {
+    const { kit, ref, ctxs } = setup({
+      init: (ctx) => {
+        ctx.timers.startPeriodic('p', tick('first'), 100);
+      },
+    });
+    await kit.settle();
+    expect(kit.scheduler.pendingTimers()).toBe(1);
+    ref.tell({
+      type: 'do',
+      run: (ctx) => {
+        ctx.timers.startPeriodic('p', tick('second'), 100);
+        ctx.timers.startSingle('s', tick('single'), 100);
+        ctx.timers.startSingle('s', tick('single again'), 100);
+      },
+    });
+    await kit.settle();
+    expect(kit.scheduler.pendingTimers()).toBe(2);
+    expect(ctxs[0]?.timers.isActive('p')).toBe(true);
+  });
+
+  it("leaves the current incarnation's timers alone when a stale ctx cancels", async () => {
+    const { kit, probe, ref, ctxs } = setup({}, { supervision: supervise.restart() });
+    ref.tell({ type: 'fail' });
+    await kit.settle();
+    ctxs[1]?.timers.startSingle('s', tick('fresh'), 10);
+    ctxs[1]?.timers.startSingle('t', tick('also'), 10);
+    ctxs[0]?.timers.cancel('s');
+    ctxs[0]?.timers.cancelAll();
+    expect(ctxs[1]?.timers.isActive('s')).toBe(true);
+    await advanceTo(kit, 10);
+    expect(probe.messages()).toEqual(['fresh@10', 'also@10']);
+  });
+
+  it('starts nothing from postStop, not even a dead letter', async () => {
+    const kit = createTestKit();
+    let active: boolean | undefined;
+    const ref = kit.system.spawn(
+      actor<Cmd, null>({
+        initial: null,
+        receive: (s) => s,
+        onSignal: (s, signal, ctx) => {
+          if (signal.type === 'postStop') {
+            ctx.timers.startSingle('late', tick('late'), 0);
+            active = ctx.timers.isActive('late');
+          }
+          return s;
+        },
+      }),
+      'stopping',
+    );
+    kit.system.stop(ref);
+    await advanceTo(kit, 100);
+    expect(active).toBe(false);
+    expect(kit.events.filter((e) => e.type === 'deadLetter')).toEqual([]);
+  });
+
+  it('names the method and the argument in every message', async () => {
+    const { kit, ctxs } = setup();
+    await kit.settle();
+    const timers = ctxs[0]?.timers;
+    const anyKey = 1 as unknown as string;
+    const cases: [() => unknown, string][] = [
+      [
+        () => timers?.startSingle('k', tick('x'), -1),
+        'timers.startSingle: delayMs must be a non-negative integer, got -1',
+      ],
+      [
+        () => timers?.startPeriodic(anyKey, tick('x'), 1),
+        'timers.startPeriodic: key must be a string, got 1',
+      ],
+      [() => timers?.cancel(anyKey), 'timers.cancel: key must be a string, got 1'],
+      [() => timers?.isActive(anyKey), 'timers.isActive: key must be a string, got 1'],
+    ];
+    for (const [call, message] of cases) expect(call).toThrow(new TypeError(message));
+  });
+});

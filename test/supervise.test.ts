@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { supervise } from '../src/supervision.js';
+import { checkStrategy, supervise } from '../src/supervision.js';
 
 describe('supervise', () => {
   it('builds frozen strategies, with the documented defaults', () => {
@@ -80,6 +80,58 @@ describe('supervise', () => {
     expect(() =>
       supervise.restartWithBackoff({ minMs: 1, maxMs: 2, minDelayFor: 5000 as never }),
     ).toThrow(/supervise\.restartWithBackoff: minDelayFor must be a function, got 5000/);
+  });
+
+  it('says where and what in every message', () => {
+    const cases: [() => unknown, string][] = [
+      [() => supervise.restart({ max: 2 } as never), 'supervise.restart: unknown option "max"'],
+      [
+        () => supervise.restart({ maxRestarts: -1 }),
+        'supervise.restart: maxRestarts must be a non-negative integer or Infinity, got -1',
+      ],
+      [
+        () => supervise.restartWithBackoff({ minMs: 1, maxMs: 2, jitter: 1 } as never),
+        'supervise.restartWithBackoff: unknown option "jitter"',
+      ],
+      [
+        () => supervise.restartWithBackoff({ minMs: 0, maxMs: 2 }),
+        'supervise.restartWithBackoff: minMs must be a positive integer, got 0',
+      ],
+      [
+        () => supervise.restartWithBackoff({ minMs: 1, maxMs: 1.5 }),
+        'supervise.restartWithBackoff: maxMs must be a positive integer, got 1.5',
+      ],
+      [
+        () => supervise.restartWithBackoff({ minMs: 1, maxMs: 2, randomFactor: -1 }),
+        'supervise.restartWithBackoff: randomFactor must be a finite number of at least 0, got -1',
+      ],
+      [
+        () => supervise.restartWithBackoff({ minMs: 1, maxMs: 2, resetAfterMs: 0 }),
+        'supervise.restartWithBackoff: resetAfterMs must be a positive integer, got 0',
+      ],
+      // A strategy built by hand, as spawn checks it.
+      [
+        () => {
+          checkStrategy(3, 'spawn');
+        },
+        'spawn: a supervisor strategy must be an object',
+      ],
+      [
+        () => {
+          checkStrategy(null, 'spawn');
+        },
+        'spawn: a supervisor strategy must be an object',
+      ],
+      [
+        () => {
+          checkStrategy({ type: 'retry' }, 'spawn');
+        },
+        'spawn: unknown supervisor strategy type "retry"',
+      ],
+    ];
+    for (const [call, message] of cases) {
+      expect(call).toThrow(new TypeError(message));
+    }
   });
 
   it('accepts minDelayFor as undefined, as if it were left out', () => {

@@ -1,0 +1,30 @@
+name: Mutation
+
+# Mutation testing on the invariants and the actor core (decision 0047), on demand only: it takes
+# longer than the rest of CI together, so it never runs on a push. Start it from the Actions tab,
+# or with `gh workflow run mutate.yml`. It fails when a target scores below its floor in
+# scripts/mutate.ts, and keeps Stryker's HTML and JSON reports as the run's artifact.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci
+      - run: npm run mutate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-reports
+          path: mutation/
+          if-no-files-found: ignore

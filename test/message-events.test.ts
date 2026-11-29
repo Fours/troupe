@@ -578,8 +578,47 @@ describe('every delivered ends exactly once', () => {
     await kit.settle();
     const skipped = processed(seen).filter((p) => p.skipped === true);
     expect(skipped).toHaveLength(2);
+    expect(skipped[1]).toMatchObject({ stateChanged: false, skipped: true });
     expect(delivered(seen).find((d) => d.id === skipped[1]?.id)?.message).toBe('tick');
     expect(seen.at(-1)).toMatchObject({ type: 'stopped', path: '/user/timed' });
     endings(seen);
+  });
+});
+
+// Found by mutation testing (decision 0047).
+describe('message events, at their edges', () => {
+  it('builds no processed for a message tracked before the last unsubscribe, and takes no seq', async () => {
+    const kit = createTestKit();
+    const ref = kit.system.spawn(sink, 'sink');
+    await kit.settle();
+    const seen: SystemEvent[] = [];
+    const off = kit.system.events.subscribe((e) => seen.push(e), { messages: true });
+    ref.tell('tracked');
+    off();
+    await kit.settle();
+    kit.system.spawn(sink, 'next');
+    const [only] = delivered(seen);
+    expect(seen).toHaveLength(1);
+    expect(kit.events.at(-1)).toMatchObject({ type: 'spawned', seq: (only?.seq ?? NaN) + 1 });
+  });
+
+  it('logs the message that failed, tracked or not', async () => {
+    const kit = createTestKit();
+    withMessages(kit);
+    const ref = kit.system.spawn(
+      actor<string, null>({
+        initial: null,
+        receive: (_s, msg) => {
+          throw new Error(msg);
+        },
+      }),
+      'fails',
+      { supervision: supervise.resume() },
+    );
+    ref.tell('tracked');
+    await kit.settle();
+    expect(kit.logs.find((l) => l.msg === 'actor failed')?.fields).toMatchObject({
+      message: 'tracked',
+    });
   });
 });

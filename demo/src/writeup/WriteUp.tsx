@@ -813,7 +813,12 @@ export function WriteUp({ data }: { data: WriteupData }) {
               what a seed does <Record id="0039" />. The shape of that promise is written down too:
               each entry point’s declarations are in a report in the repository, and CI fails when
               the build’s differ from it, so a changed signature is a commit someone meant{' '}
-              <Record id="0046" />. After that, the roadmap’s later ideas, none of them scheduled:
+              <Record id="0046" />. The tests are checked as well. Mutation testing makes one small
+              change at a time to the invariants and the actor core, such as a <code>&lt;</code>{' '}
+              made <code>&lt;=</code>, and runs the tests that reach it. Every change they miss gets
+              a stronger test, or is written down as one no input could tell apart from the code. It
+              found a false alarm in the order check, raised when a client sent one message twice{' '}
+              <Record id="0047" />. After that, the roadmap’s later ideas, none of them scheduled:
             </p>
             <ul className="wu-list">
               <li>A dispatcher on worker threads, for actors that are heavy on CPU.</li>

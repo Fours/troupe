@@ -324,7 +324,10 @@ export class Cell<M, S> implements Runnable, CellNode, ParentNode {
 
   /** Queues the actor's first step, which runs `initial`. */
   start(): void {
-    this.#schedule();
+    // Not #schedule(): a `spawned` listener may have told this cell already, which scheduled it,
+    // and a cell twice in the ready queue takes two turns a round (found by mutation testing,
+    // 0047). A cell that hasn't started always has work, so this schedules it otherwise.
+    this.#scheduleIfReady();
   }
 
   requestStop(): void {

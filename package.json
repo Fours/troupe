@@ -113,13 +113,17 @@
     "check:package": "node scripts/check-pack.ts && node scripts/api.ts --check && publint && attw --pack --profile esm-only",
     "api": "npm run build && node scripts/api.ts",
     "deploy": "bash scripts/deploy.sh",
-    "rehearse": "npm run build && node scripts/rehearse.ts"
+    "rehearse": "npm run build && node scripts/rehearse.ts",
+    "mutate": "node scripts/mutate.ts"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@eslint/js": "^10.0.1",
     "@microsoft/api-extractor": "7.60.2",
     "@playwright/test": "^1.65.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/typescript-checker": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",

@@ -598,6 +598,10 @@ function orderPerPair(): Invariant {
             const first = list[i];
             const second = list[j];
             if (first === undefined || second === undefined) continue;
+            // Two sends of one message can't be told apart by their deliveries, so they have no
+            // order to check. Their first delivery is the same one, which would come "before"
+            // itself (found by mutation testing, 0047).
+            if (first.key === second.key) continue;
             const d1 = firstDelivery.get(first.key);
             const d2 = firstDelivery.get(second.key);
             if (d1 === undefined || d2 === undefined || d1.holder !== d2.holder) continue;

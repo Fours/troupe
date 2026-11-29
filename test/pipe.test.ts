@@ -1,7 +1,10 @@
+import process from 'node:process';
 import { describe, expect, it } from 'vitest';
 import { actor } from '../src/actor.js';
 import { supervise } from '../src/supervision.js';
+import { createSystem } from '../src/system.js';
 import { createTestKit } from '../src/testkit/kit.js';
+import { ManualScheduler } from '../src/testkit/manual-scheduler.js';
 import type { ActorContext, ActorRef, Result, SpawnOptions } from '../src/types.js';
 import { deferred } from './helpers/deferred.js';
 
@@ -470,5 +473,132 @@ describe('pipeToSelf with a signal', () => {
     }
     expect(() => ctx?.pipeToSelf(Promise.resolve(1), map, { signal: undefined })).not.toThrow();
     expect(() => ctx?.pipeToSelf(Promise.resolve(1), map, {})).not.toThrow();
+  });
+});
+
+// Found by mutation testing (decision 0047).
+describe('pipeToSelf, at its edges', () => {
+  /** Pipes `promise` with `signal` from initial, and tells `out` each result, then anything else. */
+  function piping(out: ActorRef<string>, promise: () => PromiseLike<string>, signal: AbortSignal) {
+    return actor<Result<string> | 'other', null>({
+      initial: (ctx) => {
+        ctx.pipeToSelf(promise(), (result) => result, { signal });
+        return null;
+      },
+      receive: (state, msg) => {
+        if (msg === 'other') out.tell('other');
+        else out.tell(msg.ok ? `ok ${msg.value}` : `error ${String(msg.error)}`);
+        return state;
+      },
+    });
+  }
+
+  it('says in the log that the mapper failed on an error result', async () => {
+    const { kit, ref } = setup({ supervision: supervise.resume() });
+    ref.tell({ type: 'pipe', promise: Promise.reject(new Error('no')), mapperThrows: true });
+    await kit.settle();
+    const logged = kit.logs.find((entry) => entry.msg === 'actor failed');
+    expect(logged?.fields).toMatchObject({ pipeToSelf: 'error' });
+  });
+
+  it('delivers a rejection under a signal', async () => {
+    const kit = createTestKit();
+    const out = kit.probe<string>('out');
+    kit.system.spawn(
+      piping(out.ref, () => Promise.reject(new Error('tool failed')), new AbortController().signal),
+      'p',
+    );
+    await kit.settle();
+    expect(out.messages()).toEqual(['error Error: tool failed']);
+  });
+
+  it('queues an ask piped under a signal the moment its reply is told', async () => {
+    const kit = createTestKit();
+    const out = kit.probe<string>('out');
+    const target = kit.probe<{ replyTo: ActorRef<string> }>('target');
+    const ref = kit.system.spawn(
+      piping(
+        out.ref,
+        () => target.ref.ask<string>((replyTo) => ({ replyTo })),
+        new AbortController().signal,
+      ),
+      'p',
+    );
+    await kit.settle();
+    target.expectMessage().replyTo.tell('reply');
+    ref.tell('other');
+    await kit.settle();
+    expect(out.messages()).toEqual(['ok reply', 'other']);
+  });
+
+  it('handles a rejection it never delivers, when the signal had already aborted', async () => {
+    const kit = createTestKit();
+    const out = kit.probe<string>('out');
+    const controller = new AbortController();
+    controller.abort(new Error('already'));
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      kit.system.spawn(
+        piping(out.ref, () => Promise.reject(new Error('late')), controller.signal),
+        'p',
+      );
+      await kit.settle();
+      // Node reports an unhandled rejection after the microtasks of a macrotask, so give it one.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+    expect(unhandled).toEqual([]);
+    expect(out.messages()).toEqual(['error Error: already']);
+  });
+
+  it('counts a pipe under a signal as bounded only until it ends', async () => {
+    const scheduler = new ManualScheduler();
+    const handle = createSystem({ scheduler });
+    const out = { path: '/out', tell: () => {} } as unknown as ActorRef<string>;
+    const kept = deferred<string>();
+    const controller = new AbortController();
+    handle.system.spawn(
+      piping(out, () => kept.promise, new AbortController().signal),
+      'a',
+    );
+    handle.system.spawn(
+      piping(out, () => new Promise<string>(() => {}), controller.signal),
+      'b',
+    );
+    scheduler.runReady();
+    expect(handle.boundedPipes()).toBe(2);
+    kept.resolve('done');
+    await Promise.resolve();
+    controller.abort(new Error('enough'));
+    expect(handle.boundedPipes()).toBe(0);
+  });
+
+  it('takes only an object with all three of an AbortSignal’s members as a signal', async () => {
+    const { kit, ctxs } = setup();
+    await kit.settle();
+    const map = (): Msg => ({ type: 'report' });
+    const members = {
+      aborted: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const notSignals = [
+      Object.assign(() => {}, members),
+      { addEventListener: members.addEventListener, removeEventListener: () => {} },
+      { aborted: false, removeEventListener: () => {} },
+    ];
+    for (const signal of notSignals) {
+      expect(() => ctxs[0]?.pipeToSelf(Promise.resolve(1), map, { signal } as never)).toThrow(
+        'pipeToSelf: signal must be an AbortSignal',
+      );
+    }
+    expect(() =>
+      ctxs[0]?.pipeToSelf(Promise.resolve(1), map, { signal: members as never }),
+    ).not.toThrow();
   });
 });

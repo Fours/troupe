@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { actor } from '../src/actor.js';
+import { supervise } from '../src/supervision.js';
 import { createTestKit } from '../src/testkit/kit.js';
 import type { AnyRef } from '../src/types.js';
 import { idle, watcher } from './helpers/actors.js';
@@ -182,6 +183,12 @@ describe('death watch', () => {
     await kit.settle();
     expect(errors).toHaveLength(4);
     for (const e of errors) expect(e).toBeInstanceOf(TypeError);
+    expect(errors.map((e) => (e as Error).message)).toEqual([
+      'watch: the ref is not an actor of this system',
+      'unwatch: the ref is not an actor of this system',
+      'watch: the ref is not an actor of this system',
+      'unwatch: the ref is not an actor of this system',
+    ]);
   });
 
   it("stops watching once the watcher itself stops, so the target's stop sends nothing", async () => {
@@ -233,5 +240,69 @@ describe('death watch', () => {
     expect(
       kit.events.find((e) => e.type === 'stopped' && e.path === '/user/counter'),
     ).toMatchObject({ failure: new Error('b went') });
+    // The log says which signal it was, and for which actor.
+    expect(kit.logs.find((l) => l.msg === 'actor failed')?.fields).toMatchObject({
+      signal: 'terminated',
+      target: '/user/b',
+    });
+  });
+});
+
+// Found by mutation testing (decision 0047).
+describe('watch, at its edges', () => {
+  /** Watches what it's sent; holds on `hold` and then fails; logs every signal it gets. */
+  function watching(log: string[], gate: Promise<void>, child = false) {
+    return actor<{ watch: AnyRef } | 'hold', null>({
+      initial: (ctx) => {
+        if (child) ctx.spawn(idle, 'child');
+        return null;
+      },
+      receive: async (s, msg, ctx) => {
+        if (msg === 'hold') {
+          await gate;
+          throw new Error('boom');
+        }
+        ctx.watch(msg.watch);
+        return s;
+      },
+      onSignal: (s, signal) => {
+        log.push(signal.type === 'terminated' ? `saw ${signal.ref.path}` : signal.type);
+        return s;
+      },
+    });
+  }
+
+  it('drops a terminated queued behind its own stop, while it waits for its children', async () => {
+    const kit = createTestKit();
+    const log: string[] = [];
+    const target = kit.system.spawn(idle, 'target');
+    const w = kit.system.spawn(watching(log, Promise.resolve(), true), 'w');
+    w.tell({ watch: target });
+    await kit.settle();
+    // The target stops first, so its terminated is queued behind w's stop.
+    kit.system.stop(target);
+    kit.system.stop(w);
+    await kit.settle();
+    expect(log).toEqual(['postStop']);
+  });
+
+  it('drops a terminated for a watch from before a restart, even one already queued', async () => {
+    const kit = createTestKit();
+    const log: string[] = [];
+    const gate = deferred();
+    const target = kit.system.spawn(idle, 'target');
+    const w = kit.system.spawn(watching(log, gate.promise), 'w', {
+      supervision: supervise.restart(),
+    });
+    w.tell({ watch: target });
+    await kit.settle();
+    w.tell('hold');
+    kit.scheduler.runReady();
+    // The target terminates while w awaits, so its terminated waits in w's queue.
+    kit.system.stop(target);
+    kit.scheduler.runReady();
+    gate.resolve();
+    await kit.settle();
+    expect(log).toEqual(['preRestart']);
   });
 });

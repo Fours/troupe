@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { actor } from '../src/actor.js';
 import { ActorSystemTerminatedError, AskTimeoutError } from '../src/errors.js';
-import { createActorSystem } from '../src/system.js';
+import { createActorSystem, createSystem } from '../src/system.js';
 import { createTestKit, type TestKit } from '../src/testkit/kit.js';
+import { ManualScheduler } from '../src/testkit/manual-scheduler.js';
 import type { ActorRef, SystemEvent } from '../src/types.js';
 import { deferred } from './helpers/deferred.js';
 import { track } from './helpers/track.js';
@@ -276,5 +277,32 @@ describe('ask and terminate', () => {
     expect(kit.scheduler.now()).toBe(0);
     expect(done.state).toBe('resolved');
     await expect(asking.promise).resolves.toBeInstanceOf(ActorSystemTerminatedError);
+  });
+});
+
+// Found by mutation testing (decision 0047).
+describe('ask, at its edges', () => {
+  it('names the option in its message', () => {
+    const probe = createTestKit().probe<number>('target');
+    expect(() => probe.ref.ask(() => 1, { timeoutMs: 0 })).toThrow(
+      new TypeError('ask: timeoutMs must be a positive integer, got 0'),
+    );
+  });
+
+  it('counts an ask as pending only until its reply or its timeout', async () => {
+    const scheduler = new ManualScheduler();
+    const handle = createSystem({ scheduler });
+    const ref = handle.system.spawn(server, 'server');
+    const answered = ref.ask<number>((replyTo) => ({ type: 'get', replyTo }));
+    const ignored = ref.ask<number>((replyTo) => ({ type: 'ignore', replyTo }), {
+      timeoutMs: 100,
+    });
+    expect(handle.pendingAsks()).toBe(2);
+    scheduler.runReady();
+    await expect(answered).resolves.toBe(42);
+    expect(handle.pendingAsks()).toBe(1);
+    scheduler.advanceTo(100);
+    await expect(ignored).rejects.toBeInstanceOf(AskTimeoutError);
+    expect(handle.pendingAsks()).toBe(0);
   });
 });

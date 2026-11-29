@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { actor } from '../src/actor.js';
 import { AskTimeoutError, NotAChildError } from '../src/errors.js';
-import { hooksOf, inspectSystem } from '../src/internal.js';
+import {
+  hooksOf,
+  inspectSystem,
+  internalsOf,
+  plant,
+  START,
+  type WithStart,
+} from '../src/internal.js';
 import { supervise } from '../src/supervision.js';
-import { createActorSystem } from '../src/system.js';
+import { createActorSystem, createSystem } from '../src/system.js';
 import { createTestKit } from '../src/testkit/kit.js';
-import type { ActorRef } from '../src/types.js';
+import { ManualScheduler } from '../src/testkit/manual-scheduler.js';
+import type { ActorContext, ActorDef, ActorRef, SystemEvent } from '../src/types.js';
 import { deferred } from './helpers/deferred.js';
 import { idle, tree } from './helpers/actors.js';
 
@@ -463,5 +471,117 @@ describe('onTerminate (T7)', () => {
     );
     task.resolve();
     await kit.settle();
+  });
+});
+
+// Found by mutation testing (decision 0047): what the other entry points reach through a ctx's
+// internals and a definition's start hook, tested here because the core's own tests run them.
+describe('ctx internals and the start hook', () => {
+  /** An actor that hands its ctx out, so a test can reach the ctx's internals. */
+  function exposing(ctxs: ActorContext<string>[]) {
+    return actor<string, null>({
+      initial: (ctx) => {
+        ctxs.push(ctx);
+        return null;
+      },
+      receive: (s) => s,
+    });
+  }
+
+  it('publishes on the system bus, tracks busy work until it settles, and names the plant', async () => {
+    const scheduler = new ManualScheduler();
+    const handle = createSystem({ scheduler });
+    plant(handle.system, 'early-reply');
+    const seen: SystemEvent[] = [];
+    handle.system.events.subscribe((e) => seen.push(e));
+    const ctxs: ActorContext<string>[] = [];
+    handle.system.spawn(exposing(ctxs), 'a');
+    scheduler.runReady();
+    const ctx = ctxs[0];
+    if (ctx === undefined) throw new Error('no ctx');
+    const internals = internalsOf(ctx);
+
+    internals.publish({ type: 'stopped', path: '/user/elsewhere' });
+    expect(seen.at(-1)).toMatchObject({ type: 'stopped', path: '/user/elsewhere' });
+
+    const kept = deferred();
+    const failed = deferred();
+    internals.track(kept.promise);
+    internals.track(failed.promise);
+    expect(handle.busy()).toBe(2);
+    kept.resolve();
+    failed.reject(new Error('handled by the caller'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(handle.busy()).toBe(0);
+
+    expect(internals.plant()).toBe('early-reply');
+  });
+
+  it('starts with the state the hook resolves, holding messages until then', async () => {
+    const kit = createTestKit();
+    const gate = deferred();
+    const seen: number[] = [];
+    const def: ActorDef<string, number> & WithStart<string, number> = {
+      ...actor<string, number>({
+        initial: 1,
+        receive: (n) => {
+          seen.push(n);
+          return n;
+        },
+      }),
+      [START]: async (n) => {
+        await gate.promise;
+        return n + 1;
+      },
+    };
+    const ref = kit.system.spawn(def, 'started');
+    ref.tell('a');
+    kit.scheduler.runReady();
+    expect(seen).toEqual([]);
+    gate.resolve();
+    await kit.settle();
+    expect(seen).toEqual([2]);
+  });
+
+  it('stops, even under resume, when the start hook throws or rejects', async () => {
+    for (const how of ['throws', 'rejects'] as const) {
+      const kit = createTestKit();
+      const def: ActorDef<string, number> & WithStart<string, number> = {
+        ...actor<string, number>({ initial: 1, receive: (n) => n }),
+        [START]: (n) => {
+          if (how === 'throws') throw new Error('recovery broke');
+          return Promise.reject(new Error(`recovery broke at ${String(n)}`));
+        },
+      };
+      kit.system.spawn(def, 'r', { supervision: supervise.resume() });
+      await kit.settle();
+      expect(kit.events.filter((e) => e.type === 'failed')).toMatchObject([
+        { path: '/user/r', directive: 'stop' },
+      ]);
+      expect(kit.events.some((e) => e.type === 'stopped' && e.path === '/user/r')).toBe(true);
+    }
+  });
+});
+
+describe('stopWhenIdle, at its edges', () => {
+  it('stops an actor that is already idle, with nothing else to wake it', async () => {
+    const kit = createTestKit();
+    const ref = kit.system.spawn(idle, 'r');
+    await kit.settle();
+    hooksOf(kit.system).stopWhenIdle(ref);
+    await kit.settle();
+    expect(kit.events.filter((e) => e.type === 'stopped')).toMatchObject([{ path: '/user/r' }]);
+  });
+
+  it('leaves no dead letter of its own when a stop gets there first', async () => {
+    const kit = createTestKit();
+    const ref = kit.system.spawn(idle, 'r');
+    await kit.settle();
+    hooksOf(kit.system).stopWhenIdle(ref);
+    kit.system.stop(ref);
+    await kit.settle();
+    expect(kit.events.filter((e) => e.type === 'deadLetter')).toEqual([]);
+    expect(kit.events.filter((e) => e.type === 'stopped')).toHaveLength(1);
   });
 });
