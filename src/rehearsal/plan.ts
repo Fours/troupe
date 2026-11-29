@@ -3,10 +3,11 @@
 // plan given explicitly replaces it. Every fault ends, and the last ends before the run's quiet
 // tail, so `recovers` has time with no fault at all.
 
-import { checkInt, checkKeys, describe } from '../checks.js';
+import { checkId, checkInt, checkKeys, describe } from '../checks.js';
+import { jsonCopy, type JsonValue } from '../json.js';
 import { checkRange, checkRate, draw, type Range } from './ranges.js';
 import type { NetworkMode } from './network.js';
-import { pick } from './streams.js';
+import { chanceOf, pick, type Chance } from './streams.js';
 
 /** A node killed, as `kill -9` does, and started again as a new incarnation after `restartAfterMs`. */
 export interface KillFault {
@@ -183,6 +184,24 @@ export interface DriftFault {
 }
 
 /**
+ * A fault of the scenario's own, of a kind its `faults.own` declares, on one node for `ms`
+ * (decision 0049). Rehearsal draws, shrinks and replays it with its own faults, and code on the
+ * node hears it through `SetupContext.faults`.
+ */
+export interface OwnFault {
+  /** When it begins, in ms of simulation time. */
+  readonly at: number;
+  /** Its kind's name, as the scenario's `faults.own` declares it. */
+  readonly own: string;
+  /** The node it lands on. */
+  readonly node: string;
+  /** How long it lasts, in ms. */
+  readonly ms: number;
+  /** Its payload, as its kind's `draw` gave it. None if the kind has no `draw`. */
+  readonly data?: JsonValue;
+}
+
+/**
  * One fault in a plan, starting at simulation time `at`. A minor version can add kinds of fault
  * (decision 0039), so code that reads a plan should skip one it doesn't know.
  */
@@ -200,7 +219,8 @@ export type Fault =
   | DiskFault
   | CutFault
   | JumpFault
-  | DriftFault;
+  | DriftFault
+  | OwnFault;
 
 /** Faults, in order of simulation time. Plain JSON, so it prints, edits and shrinks. */
 export type FaultPlan = readonly Fault[];
@@ -228,6 +248,21 @@ export type FaultKind =
   | 'jump'
   | 'drift';
 
+/** A kind of fault of the scenario's own, as `faults.own` declares it (decision 0049). */
+export interface OwnFaultOptions {
+  /** The nodes it can land on, hosts or clients. Default every host. */
+  nodes?: readonly string[];
+  /** How many times as often as one built-in kind it's drawn, from 1 to 100. Default 1. */
+  weight?: number;
+  /** The range each one's length is drawn from, in ms. Default the scenario's `lastingMs`. */
+  lastingMs?: readonly [number, number];
+  /**
+   * Draws each one's payload, a JSON value, from the plan stream. Draw only from `chance`, so a
+   * seed draws the same plan every time. Default none, and the fault has no `data`.
+   */
+  draw?: (chance: Chance) => JsonValue;
+}
+
 /** Which faults a scenario's seeds draw, and how often. */
 export interface FaultOptions {
   /** Kills, pauses, leaves, and joins of spare nodes. Default false. */
@@ -242,8 +277,13 @@ export interface FaultOptions {
   network?: boolean | NetworkMode;
   /** Slow spells, hangs, errors and lost replies at the database, and nodes cut off from it. */
   disks?: boolean;
-  /** Draws only these kinds, in place of the groups above. */
+  /** Draws only these built-in kinds, in place of the groups above. */
   only?: readonly FaultKind[];
+  /**
+   * Kinds of fault of the scenario's own, by name, drawn beside the built-in ones whenever
+   * they're declared, whatever `only` says (decision 0049). A name can't be a built-in kind's.
+   */
+  own?: Readonly<Record<string, OwnFaultOptions>>;
   /** How many faults start a minute, on average. Default 6. */
   perMinute?: number;
   /** How many faults can be under way at once. Default 2. */
@@ -259,6 +299,16 @@ export interface CheckedFaults {
   readonly perMinute: number;
   readonly concurrent: number;
   readonly lasting: Range;
+  /** The scenario's own kinds, by name, in the order they were declared. */
+  readonly own: ReadonlyMap<string, CheckedOwn>;
+}
+
+/** One of the scenario's own kinds, checked. */
+export interface CheckedOwn {
+  readonly nodes: readonly string[];
+  readonly weight: number;
+  readonly lasting: Range | undefined;
+  readonly draw: ((chance: Chance) => JsonValue) | undefined;
 }
 
 /** What a plan is checked against: the scenario's names, mode and time. */
@@ -274,6 +324,8 @@ export interface PlanWorld {
   readonly quietFrom: number;
   /** The largest jump of the database's clock a drawn plan makes. */
   readonly maxJumpMs: number;
+  /** The nodes each of the scenario's own kinds can land on, by its name. */
+  readonly own: ReadonlyMap<string, readonly string[]>;
 }
 
 const KINDS: readonly FaultKind[] = [
@@ -311,7 +363,9 @@ const FAULT_OPTIONS = new Set([
   'perMinute',
   'concurrent',
   'lastingMs',
+  'own',
 ]);
+const OWN_OPTIONS = new Set(['nodes', 'weight', 'lastingMs', 'draw']);
 const DISKS = new Set(['slow', 'hang', 'error', 'lostReplies']);
 const MAX_DRIFT_PPM = 100_000;
 
@@ -331,18 +385,86 @@ const SHAPES: Readonly<Record<string, readonly string[]>> = {
   cut: ['ms'],
   jump: [],
   drift: ['ppm', 'ms'],
+  own: ['node', 'ms', 'data'],
 };
+
+/** The scenario's nodes, which its own kinds of fault are checked against. */
+export interface FaultNames {
+  /** Nodes that host shards, spares included. */
+  readonly hosts: readonly string[];
+  readonly spares: readonly string[];
+  readonly clients: readonly string[];
+}
 
 /**
  * Checks a scenario's `faults` option.
  * @throws TypeError for options that can't be used.
  */
-export function checkFaults(opts: FaultOptions = {}, spares: number): CheckedFaults {
+export function checkFaults(opts: FaultOptions = {}, names: FaultNames): CheckedFaults {
   checkKeys(opts, FAULT_OPTIONS, 'scenario: faults');
   const mode = checkGroups(opts);
+  const spares = names.spares.length;
   const kinds =
     opts.only === undefined ? groupKinds(opts, mode, spares) : checkOnly(opts.only, mode, spares);
-  return { mode, kinds, ...checkRates(opts) };
+  const rates = checkRates(opts);
+  return { mode, kinds, ...rates, own: checkOwnKinds(opts.own, names) };
+}
+
+// The scenario's own kinds (decision 0049), each checked in the order its options are listed.
+function checkOwnKinds(own: unknown, names: FaultNames): ReadonlyMap<string, CheckedOwn> {
+  const checked = new Map<string, CheckedOwn>();
+  if (own === undefined) return checked;
+  if (typeof own !== 'object' || own === null || Array.isArray(own)) {
+    throw new TypeError(
+      `scenario: faults.own must be an object of fault kinds by name, got ${describe(own)}`,
+    );
+  }
+  for (const [name, raw] of Object.entries(own)) {
+    const where = `scenario: faults.own.${name}`;
+    checkId(name, "scenario: faults.own: a kind's name");
+    if ((KINDS as readonly string[]).includes(name) || name in SHAPES || name === 'disk') {
+      throw new TypeError(`${where}: ${name} is a built-in kind of fault`);
+    }
+    checked.set(name, checkOwnKind(raw, where, names));
+  }
+  return checked;
+}
+
+function checkOwnKind(raw: unknown, where: string, names: FaultNames): CheckedOwn {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new TypeError(`${where} must be an object, got ${describe(raw)}`);
+  }
+  checkKeys(raw, OWN_OPTIONS, where);
+  const o = raw as OwnFaultOptions;
+  const nodes = o.nodes === undefined ? names.hosts : checkOwnNodes(o.nodes, where, names);
+  const weight = o.weight ?? 1;
+  checkInt(weight, `${where}.weight`);
+  if (weight > 100)
+    throw new TypeError(`${where}.weight must be at most 100, got ${String(weight)}`);
+  let lasting: Range | undefined;
+  if (o.lastingMs !== undefined) {
+    lasting = checkRange(o.lastingMs, `${where}.lastingMs`);
+    if (lasting[0] < 1) throw new TypeError(`${where}.lastingMs must start at 1 ms or more`);
+  }
+  const drawn: unknown = o.draw;
+  if (drawn !== undefined && typeof drawn !== 'function') {
+    throw new TypeError(`${where}.draw must be a function, got ${describe(drawn)}`);
+  }
+  return { nodes, weight, lasting, draw: o.draw };
+}
+
+// The nodes an own kind can land on: a non-empty list of the scenario's nodes, each once.
+function checkOwnNodes(value: unknown, where: string, names: FaultNames): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new TypeError(`${where}.nodes must be a non-empty list of nodes, got ${describe(value)}`);
+  }
+  const everyone = [...names.hosts, ...names.clients];
+  const nodes = (value as unknown[]).map((n, i) =>
+    oneOf(n, everyone, `${where}.nodes[${String(i)}]`, 'a node'),
+  );
+  const twice = nodes.find((n, i) => nodes.indexOf(n) !== i);
+  if (twice !== undefined) throw new TypeError(`${where}.nodes names ${twice} more than once`);
+  return nodes;
 }
 
 // The groups' switches, and the network's mode, which `network` sets.
@@ -418,9 +540,10 @@ function checkRates(
   return { perMinute, concurrent, lasting };
 }
 
-/** The kind of a fault, by the key that names it. */
-export function kindOf(fault: Fault): FaultKind {
+/** The kind of a fault, by the key that names it: `own` for any of the scenario's own. */
+export function kindOf(fault: Fault): FaultKind | 'own' {
   if ('disk' in fault) return fault.disk;
+  if ('own' in fault) return 'own';
   for (const key of Object.keys(fault)) {
     if (key !== 'at' && key in SHAPES) return key as FaultKind;
   }
@@ -542,7 +665,37 @@ const FAULT_CHECKS: Readonly<Record<string, (c: FaultCheck) => Fault>> = {
     }
     return { at: c.at, drift: host(c, 'drift'), ppm: ppm as number, ms: msOf(c, 'ms') };
   },
+  own: checkOwn,
 };
+
+// One of the scenario's own faults: a kind it declared, on a node that kind can land on, with a
+// payload that's JSON, copied so the plan can't change under the run.
+function checkOwn(c: FaultCheck): OwnFault {
+  const name = c.f.own;
+  const nodes = typeof name === 'string' ? c.world.own.get(name) : undefined;
+  if (nodes === undefined) {
+    const declared = [...c.world.own.keys()];
+    throw new TypeError(
+      `${c.where}.own must be one of the scenario's own kinds of fault, ${declared.length === 0 ? 'which it has none of' : `one of ${declared.join(', ')}`}; got ${describe(name)}`,
+    );
+  }
+  const node = c.f.node;
+  if (typeof node !== 'string' || !nodes.includes(node)) {
+    throw new TypeError(
+      `${c.where}.node must be a node ${String(name)} can land on, one of ${nodes.join(', ')}; got ${describe(node)}`,
+    );
+  }
+  const ms = msOf(c, 'ms');
+  if (c.f.data === undefined) return { at: c.at, own: name as string, node, ms };
+  return { at: c.at, own: name as string, node, ms, data: ownData(c.f.data, `${c.where}.data`) };
+}
+
+// An own fault's payload, as a copy, or a TypeError saying where it stops being JSON.
+function ownData(value: unknown, what: string): JsonValue {
+  const copy = jsonCopy(value, {});
+  if (!copy.ok) throw new TypeError(`${what} must be a JSON value: ${copy.problem}`);
+  return copy.value;
+}
 
 // The host a fault's `key` names.
 function host(c: FaultCheck, key: string): string {
@@ -700,17 +853,28 @@ interface Drawing {
   readonly hosts: Map<string, HostState>;
   /** A fault's length: drawn from the scenario's range, and cut to end by the quiet tail. */
   readonly lasting: () => number;
+  /** How long until the quiet tail, which every fault must end by. */
+  readonly room: number;
 }
 
 /**
  * Draws a plan from the plan stream: faults of the scenario's kinds, about `perMinute` a minute,
  * at most `concurrent` at once, and every one ended by the quiet tail. A node fault never lands
  * on a host that's already under one, and never leaves no host free of one, so the cluster
- * always has somewhere to run.
+ * always has somewhere to run, unless there's only one host (decision 0049). The scenario's own
+ * kinds are picked beside the built-in ones, each `weight` times over, and a scenario with none
+ * draws the plans it always did.
  */
 export function drawPlan(random: () => number, world: PlanWorld, faults: CheckedFaults): FaultPlan {
   const plan: Fault[] = [];
-  if (faults.kinds.length === 0) return plan;
+  // Built-in kinds first, in their order, so a scenario with no kinds of its own picks as before.
+  const choices: readonly Choice[] = [
+    ...faults.kinds,
+    ...[...faults.own.keys()].flatMap((own) =>
+      Array.from({ length: faults.own.get(own)?.weight ?? 1 }, () => ({ own })),
+    ),
+  ];
+  if (choices.length === 0) return plan;
   const hosts = new Map<string, HostState>(
     world.hosts.map((h) => [h, { busyUntil: 0, joined: !world.spares.includes(h) }]),
   );
@@ -722,8 +886,10 @@ export function drawPlan(random: () => number, world: PlanWorld, faults: Checked
     if (t >= world.quietFrom) return plan;
     const room = world.quietFrom - t;
     const lasting = (): number => Math.min(room, draw(random, faults.lasting));
-    const kind = pick(random, faults.kinds);
-    const fault = DRAWERS[kind]({ random, t, world, hosts, lasting });
+    const choice = pick(random, choices);
+    const d: Drawing = { random, t, world, hosts, lasting, room };
+    const fault =
+      typeof choice === 'string' ? DRAWERS[choice](d) : drawOwn(d, choice.own, faults.own);
     if (fault === undefined) continue;
     plan.push(fault);
     const end = endOf(fault);
@@ -742,6 +908,35 @@ function whenRoom(ends: number[], from: number, faults: CheckedFaults): number {
     if (ends.length < faults.concurrent) return t;
     t = Math.min(...ends);
   }
+}
+
+// What drawPlan picks from: a built-in kind, or one of the scenario's own by its name.
+type Choice = FaultKind | { readonly own: string };
+
+// One of the scenario's own faults: on a node its kind can land on that's running, for a length
+// from its own range if it has one, with a payload from its `draw`. Drawn in that order, which
+// must never change.
+function drawOwn(
+  d: Drawing,
+  name: string,
+  own: ReadonlyMap<string, CheckedOwn>,
+): OwnFault | undefined {
+  // drawPlan picks only names that are in `own`.
+  const kind = own.get(name) as CheckedOwn;
+  const up = kind.nodes.filter((n) => d.world.clients.includes(n) || d.hosts.get(n)?.joined);
+  if (up.length === 0) return undefined;
+  const node = pick(d.random, up);
+  const ms =
+    kind.lasting === undefined ? d.lasting() : Math.min(d.room, draw(d.random, kind.lasting));
+  if (kind.draw === undefined) return { at: d.t, own: name, node, ms };
+  const data = kind.draw(chanceOf(d.random));
+  return {
+    at: d.t,
+    own: name,
+    node,
+    ms,
+    data: ownData(data, `scenario: faults.own.${name}.draw's result`),
+  };
 }
 
 // Each kind's drawing. One returns undefined when the kind has nowhere to land at `t`, such as a
@@ -778,13 +973,14 @@ function reach(d: Drawing): string[] {
   return [...joined(d), ...d.world.clients];
 }
 
-// A fault on one host: one that's free of node faults, as long as another stays free.
+// A fault on one host: one that's free of node faults, as long as another stays free. With only
+// one host there's nowhere else to run anyway, so it can land there (decision 0049).
 function drawNodeFault(
   d: Drawing,
   kind: 'kill' | 'pause' | 'leave' | 'drift' | 'cut',
 ): Fault | undefined {
   const free = joined(d).filter((h) => (d.hosts.get(h)?.busyUntil ?? 0) <= d.t);
-  if (free.length < 2) return undefined;
+  if (free.length < (d.world.hosts.length > 1 ? 2 : 1)) return undefined;
   const node = pick(d.random, free);
   const ms = d.lasting();
   const state = d.hosts.get(node);

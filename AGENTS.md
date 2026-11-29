@@ -175,7 +175,8 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     (invariants-edges.test.ts), and milestone 4's in-process invariant scenario on
                     Rehearsal over 1,000 seeds, with the store that grants held leases it catches
                     (invariant.test.ts), shrinking, the replay line and rehearse
-                    (rehearse.test.ts), and each planted bug's recorded hunt replayed
+                    (rehearse.test.ts), faults and notes of a scenario's own and one-host
+                    scenarios (own.test.ts, 0049), and each planted bug's recorded hunt replayed
                     (plants.test.ts, with the hunts in planted.ts)
                     persistence/contract.ts is the journal contract every backend runs, and
                     cluster/shard-store-contract.ts the shard stores';

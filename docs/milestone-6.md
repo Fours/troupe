@@ -190,7 +190,7 @@ Every run passed its check, so round one's findings are its mistakes, not its fa
 
 ### T6. Release
 
-- The changelog, and the version: 1.0.1 if nothing was added to the API, 1.1.0 if something was
+- The changelog, and the version: 1.1.1 if nothing was added to the API, 1.2.0 if something was. 1.1.0 went out beside this milestone, for Steadfast ([0049](decisions/0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md))
 - Tag, publish and smoke from npm, after your approval of the tag
 - Deploy the site, for `llms.txt` and the write-up
 

@@ -19,7 +19,8 @@ import type { ShardStore } from '../cluster/shard-store.js';
 import type { Transport } from '../cluster/transport.js';
 import { checkLeases, type EntityType, type LeaseOptions } from '../cluster/sharding.js';
 import { plant, type Plant } from '../internal.js';
-import { silentLogger, type Logger } from '../logger.js';
+import { jsonCopy, type JsonValue } from '../json.js';
+import { safeLogger, silentLogger, type Logger } from '../logger.js';
 import type { Persistence } from '../persistence/types.js';
 import { createSystem, type SystemHandle } from '../system.js';
 import { ManualScheduler } from '../testkit/manual-scheduler.js';
@@ -49,6 +50,7 @@ import {
   type KillFault,
   type LeaveFault,
   type LoseFault,
+  type OwnFault,
   type PartitionFault,
   type PauseFault,
   type PlanWorld,
@@ -58,17 +60,9 @@ import {
 import { grantsHeldLeases } from './plants.js';
 import { checkRange, draw, type Range } from './ranges.js';
 import { decodeReplay, encodeReplay } from './replay.js';
-import { pick, stream } from './streams.js';
+import { chanceOf, stream, type Chance } from './streams.js';
 
-/** Chance, drawn from a client's workload stream. */
-export interface Chance {
-  /** A number in `[0, 1)`. */
-  readonly next: () => number;
-  /** One of `items`, which must not be empty. */
-  readonly pick: <T>(items: readonly T[]) => T;
-  /** A whole number from `min` to `max`, both included. */
-  readonly int: (min: number, max: number) => number;
-}
+export type { Chance } from './streams.js';
 
 /** An entity an operation is on: its type and id, wherever it lives. */
 export interface EntityHandle<M> {
@@ -117,6 +111,33 @@ export interface SetupContext {
   readonly cluster: Cluster;
   /** The run's database, as this incarnation reaches it. */
   readonly db: { readonly persistence: () => Persistence };
+  /** The scenario's own faults on this node (decision 0049). */
+  readonly faults: NodeFaults;
+  /**
+   * Adds an entry of the scenario's own to the history, a `note`, at this moment of simulation
+   * time, for its invariants to read (decision 0049). Dropped once this incarnation has ended.
+   * @param name What it records, such as `modelCall`. A non-empty string.
+   * @param data What it says, a JSON value, copied as it's passed in.
+   * @throws TypeError for a name that isn't a non-empty string, or data that isn't JSON.
+   */
+  readonly note: (name: string, data?: JsonValue) => void;
+}
+
+/** A node's view of the scenario's own faults on it (decision 0049). */
+export interface NodeFaults {
+  /**
+   * The scenario's own faults under way on this node now, in plan order. One that began before
+   * this incarnation started, while the node was down, is under way too.
+   */
+  readonly active: () => readonly OwnFault[];
+  /**
+   * Calls `listener` as each of the scenario's own faults on this node begins or ends, on this
+   * incarnation's clock: a paused node hears it once it wakes, and an ended one never does. A
+   * listener that throws is logged at `error`, and the run carries on.
+   * @returns A function that stops calling it.
+   * @throws TypeError for a listener that isn't a function.
+   */
+  readonly on: (listener: (fault: OwnFault, phase: 'begin' | 'end') => void) => () => void;
 }
 
 /** The entity types a setup registered, so operations can find them by name. */
@@ -445,7 +466,7 @@ function checkOptions(opts: ScenarioOptions): Checked {
   const { clusterName, timings, leases } = checkCluster(opts.cluster ?? {});
   checkFunctions(opts);
   const load = checkLoad(opts);
-  const faults = checkFaults(opts.faults, spares.length);
+  const faults = checkFaults(opts.faults, { hosts: [...nodes, ...spares], spares, clients });
   const invariants = checkInvariantList(opts.invariants ?? [], faults.mode);
   if (opts.stallAfterMs !== undefined) checkInt(opts.stallAfterMs, 'scenario: stallAfterMs');
   const quietFrom = durationMs - quietMs;
@@ -471,6 +492,7 @@ function checkOptions(opts: ScenarioOptions): Checked {
       mode: faults.mode,
       quietFrom,
       maxJumpMs: Math.max(1, leases.marginMs),
+      own: new Map([...faults.own].map(([name, kind]) => [name, kind.nodes])),
     },
   };
 }
@@ -572,6 +594,9 @@ interface Incarnation {
   readonly cluster: Cluster;
   readonly client: DatabaseClient;
   readonly types: Map<string, EntityType<never>>;
+  readonly logger: Logger;
+  /** Who hears the scenario's own faults on this incarnation's node. */
+  readonly listeners: Set<(fault: OwnFault, phase: 'begin' | 'end') => void>;
   ended: boolean;
 }
 
@@ -598,6 +623,8 @@ class World {
   readonly #db: SimulatedDatabase;
   readonly #slots = new Map<string, Slot>();
   readonly #history: HistoryEntry[] = [];
+  // The scenario's own faults under way, by their place in the plan.
+  readonly #own = new Map<number, OwnFault>();
   #ops = 0;
 
   constructor(
@@ -702,11 +729,12 @@ class World {
       (stream(this.#seed, `clock ${name} ${String(inc)}`)() * 2 - 1) * o.driftPpm,
     );
     const clock = new NodeClock(this.#sim, { driftPpm });
+    const logger = this.#internals.logger?.(name, inc, () => this.#sim.now()) ?? silentLogger;
     const handle = createSystem({
       name: 'node',
       scheduler: clock,
       random: stream(this.#seed, `node ${name} ${String(inc)}`),
-      logger: this.#internals.logger?.(name, inc, () => this.#sim.now()) ?? silentLogger,
+      logger,
     });
     const bug = this.#internals.plant;
     if (bug !== undefined) plant(handle.system, bug);
@@ -739,6 +767,8 @@ class World {
       cluster,
       client,
       types: new Map(),
+      logger: safeLogger(logger),
+      listeners: new Set(),
       ended: false,
     };
     slot.current = incarnation;
@@ -768,10 +798,82 @@ class World {
       system: handle.system,
       cluster,
       db: { persistence: () => client.persistence },
+      faults: this.#nodeFaults(incarnation),
+      note: (noteName, data) => {
+        this.#note(incarnation, noteName, data);
+      },
     });
     const types: readonly EntityType<never>[] =
       result === undefined ? [] : Array.isArray(result) ? result : [result as EntityType<never>];
     for (const type of types) incarnation.types.set(type.type, type);
+  }
+
+  #nodeFaults(incarnation: Incarnation): NodeFaults {
+    return {
+      active: () =>
+        [...this.#own]
+          .filter(([, f]) => f.node === incarnation.node)
+          .sort(([a], [b]) => a - b)
+          .map(([, f]) => f),
+      on: (listener) => {
+        if (typeof listener !== 'function') {
+          throw new TypeError(`faults.on: listener must be a function, got ${describe(listener)}`);
+        }
+        incarnation.listeners.add(listener);
+        return () => {
+          incarnation.listeners.delete(listener);
+        };
+      },
+    };
+  }
+
+  #note(incarnation: Incarnation, name: unknown, data: unknown): void {
+    checkId(name, 'note: name');
+    let copy: JsonValue | undefined;
+    if (data !== undefined) {
+      const copied = jsonCopy(data, {});
+      if (!copied.ok) throw new TypeError(`note: data must be a JSON value: ${copied.problem}`);
+      copy = copied.value;
+    }
+    if (incarnation.ended) return;
+    this.#history.push({
+      kind: 'note',
+      time: this.#sim.now(),
+      node: incarnation.node,
+      inc: incarnation.inc,
+      name: name as string,
+      ...(copy === undefined ? {} : { data: copy }),
+    });
+  }
+
+  // One of the scenario's own faults: under way until it ends, and told to its node's listeners.
+  #applyOwn(index: number, fault: OwnFault): () => void {
+    this.#own.set(index, fault);
+    this.#tell(fault, 'begin');
+    return () => {
+      this.#own.delete(index);
+      this.#tell(fault, 'end');
+    };
+  }
+
+  // Tells the running incarnation of the fault's node, on its own clock.
+  #tell(fault: OwnFault, phase: 'begin' | 'end'): void {
+    const incarnation = this.#get(fault.node).current;
+    if (incarnation === undefined) return;
+    for (const listener of incarnation.listeners) {
+      incarnation.clock.runSoon(() => {
+        if (incarnation.ended || !incarnation.listeners.has(listener)) return;
+        try {
+          listener(fault, phase);
+        } catch (error) {
+          incarnation.logger.error("a listener for the scenario's own faults threw", {
+            own: fault.own,
+            phase,
+            error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+          });
+        }
+      });
+    }
   }
 
   #record(incarnation: Incarnation, event: SystemEvent): void {
@@ -837,7 +939,7 @@ class World {
       this.#leave(fault, index);
       return;
     }
-    const end = this.#apply(fault);
+    const end = 'own' in fault ? this.#applyOwn(index, fault) : this.#apply(fault);
     this.#sim.setTimer(
       () => {
         end?.();
@@ -848,7 +950,7 @@ class World {
   }
 
   // Carries a fault out, and returns what ends it. Leaves have their own path.
-  #apply(fault: Exclude<Fault, LeaveFault>): (() => void) | undefined {
+  #apply(fault: Exclude<Fault, LeaveFault | OwnFault>): (() => void) | undefined {
     if ('kill' in fault || 'pause' in fault || 'join' in fault || 'drift' in fault) {
       return this.#applyToNode(fault);
     }
@@ -961,11 +1063,7 @@ class World {
   // Runs a client's workload every so often, on simulation time, from the client's own stream.
   #drive(client: string, workload: (ctx: WorkloadContext) => void): void {
     const random = stream(this.#seed, `workload ${client}`);
-    const chance: Chance = {
-      next: random,
-      pick: (items) => pick(random, items),
-      int: (min, max) => draw(random, [min, max]),
-    };
+    const chance: Chance = chanceOf(random);
     const tick = (): void => {
       workload({
         client,

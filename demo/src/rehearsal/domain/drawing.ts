@@ -184,6 +184,8 @@ export function faultNodes(fault: Fault): string[] {
   if ('drift' in fault) return [fault.drift];
   if ('jump' in fault) return [];
   if ('disk' in fault) return fault.node === undefined ? [] : [fault.node];
+  // A scenario's own faults (0049): festival night has none, but a plan can hold them.
+  if ('own' in fault) return [fault.node];
   const node =
     'delay' in fault
       ? fault.delay
@@ -198,6 +200,7 @@ export function faultNodes(fault: Fault): string[] {
 /** The plan's word for a fault. */
 export function faultKind(fault: Fault): string {
   if ('disk' in fault) return fault.disk;
+  if ('own' in fault) return fault.own;
   for (const kind of [
     'kill',
     'pause',
@@ -261,6 +264,8 @@ export function faultText(fault: Fault): string {
   if ('jump' in fault) return `the database’s clock jumps ${seconds(fault.jump)} ahead`;
   if ('drift' in fault)
     return `${fault.drift}’s clock runs ${String(Math.abs(fault.ppm))} parts per million ${fault.ppm < 0 ? 'slow' : 'fast'} for ${seconds(fault.ms)}`;
+  if ('own' in fault)
+    return `${fault.node} has a fault called ${fault.own} for ${seconds(fault.ms)}`;
   const whose = fault.node === undefined ? 'the database' : `the database, for ${fault.node},`;
   switch (fault.disk) {
     case 'slow':

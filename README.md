@@ -570,6 +570,7 @@ An invariant is a `name` and a `check(history)` that returns what it found wrong
 - `fault` as each one begins and ends;
 - `invoke`, `send` and `complete` for each operation;
 - `db` for each journal append and lease call;
+- `note` for each entry your own code added, as [Faults of your own](#faults-of-your-own) says;
 - `journal`, last, with every event stored.
 
 A violation has the `invariant`'s name, a `message` and a `time`. It can also have `until`, for something that lasted, the `nodes` involved and the `entity`. Give `modes: ['contract']` to an invariant that rests on the transport's contract. A later version can add kinds of entry and fields to one ([0039](docs/decisions/0039-what-1-0-promises.md)), so skip what you don't use, as `depositsShow` does.
@@ -592,10 +593,20 @@ if (failure) {
 
 A run is a pure function of its seed and plan, so the line gives the same history byte for byte, as long as the scenario reads time only from its context, draws chance only from `chance`, and waits on nothing outside the simulation. `replay` checks the run finds the violation again, and says why if it doesn't. An actor that waits on real I/O, such as a `fetch`, stalls the run: `run` throws a `StallError` that names the busy actors, and `rehearse` counts it as a violation called `stall`. A line carries the version that recorded it, and is promised only on that version, since a fix to the cluster can change what a seed's run does ([0039](docs/decisions/0039-what-1-0-promises.md)).
 
+### Faults of your own
+
+Rehearsal's faults are on what Troupe simulates. Your actors may call something else, such as a payment provider or an HTTP API, that fails in ways of its own: a rate limit, an outage, a call that hangs. Declare those kinds in `faults.own`, and seeds draw them into the plan beside Rehearsal's, so a failure shrinks to the one that caused it and its replay line carries it ([0049](docs/decisions/0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md)):
+
+- **Declaring a kind.** `faults: { own: { providerDown: { nodes, weight, lastingMs, draw } } }`. Every option is optional. `nodes` is where it can land, by default every host. `weight` is how many times as often as one built-in kind it's drawn, by default 1. `lastingMs` is the range of its length, by default the scenario's. `draw(chance)` gives a JSON payload from the plan stream, such as `{ status: chance.pick([429, 503]) }`. Own kinds are drawn whenever they're declared, and `only` names built-in kinds alone.
+- **In a plan,** one is `{ at, own: 'providerDown', node, ms, data }`, plain JSON like any other fault.
+- **Carrying it out is your code's part.** Wrap what your actors call, in `setup`, so it fails while a fault is under way: `faults.active()` lists the own faults under way on the node now, and `faults.on((fault, phase) => ...)` hears each `begin` and `end`, on the node's clock, so a paused node hears it when it wakes. A fault outlives a kill, as a provider's outage would, so a restarted node finds it in `active()`.
+- **Notes.** `note(name, data)`, also from `setup`'s context, adds `{ kind: 'note', time, node, inc, name, data }` to the history, for invariants to read what happened outside the journal, such as each call to the provider and how it ended.
+- **One node is enough.** With a single host, node faults land on it, and every kill is a restart of the whole system.
+
 ### What Rehearsal doesn't simulate
 
 - **TCP and Postgres themselves.** The simulated network implements `Transport`, and the simulated database is the in-memory journal and shard store behind latencies and faults. Both pass the same contract suites as the real backends, which is what Rehearsal's fidelity rests on. The multi-process tests, the Docker smoke test and the Postgres suite test the real ones.
-- **Your actors' own I/O.** Nothing outside the cluster's transport, journal and shard store runs on simulated time. A `fetch` or a real timer in an actor stalls the run.
+- **Your actors' own I/O.** Nothing outside the cluster's transport, journal and shard store runs on simulated time. A `fetch` or a real timer in an actor stalls the run. Stand in for what they call with code on the node, and fault it with [faults of your own](#faults-of-your-own).
 - **Real time and real load.** A run is minutes of simulated time in well under a second, so it finds orderings, not slowness or memory leaks. The benchmark measures those.
 - **Full linearizability.** `noStaleReads` checks that reads never go backwards past an acknowledged write. It isn't a Knossos-style checker of every history.
 

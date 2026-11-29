@@ -138,7 +138,7 @@ export interface Failure {
 }
 
 // @public
-export type Fault = KillFault | PauseFault | LeaveFault | JoinFault | PartitionFault | ResetFault | DelayFault | ReorderFault | LoseFault | DuplicateFault | DiskFault | CutFault | JumpFault | DriftFault;
+export type Fault = KillFault | PauseFault | LeaveFault | JoinFault | PartitionFault | ResetFault | DelayFault | ReorderFault | LoseFault | DuplicateFault | DiskFault | CutFault | JumpFault | DriftFault | OwnFault;
 
 // @public
 export interface FaultEntry {
@@ -161,6 +161,7 @@ export interface FaultOptions {
     network?: boolean | NetworkMode;
     nodes?: boolean;
     only?: readonly FaultKind[];
+    own?: Readonly<Record<string, OwnFaultOptions>>;
     perMinute?: number;
 }
 
@@ -171,7 +172,7 @@ export type FaultPlan = readonly Fault[];
 export type History = readonly HistoryEntry[];
 
 // @public
-export type HistoryEntry = RunEntry | StartEntry | StopEntry | EventEntry | FaultEntry | InvokeEntry | SendEntry | CompleteEntry | DatabaseEntry | JournalEntry;
+export type HistoryEntry = RunEntry | StartEntry | StopEntry | EventEntry | FaultEntry | InvokeEntry | SendEntry | CompleteEntry | DatabaseEntry | NoteEntry | JournalEntry;
 
 // @public
 export interface Invariant {
@@ -257,10 +258,43 @@ export interface LoseFault {
 export type NetworkMode = 'contract' | 'chaos';
 
 // @public
+export interface NodeFaults {
+    readonly active: () => readonly OwnFault[];
+    readonly on: (listener: (fault: OwnFault, phase: 'begin' | 'end') => void) => () => void;
+}
+
+// @public
 export interface NoStaleReadsOptions {
     position: (reply: JsonValue) => number | undefined;
     read: string | readonly string[];
     write: string | readonly string[];
+}
+
+// @public
+export interface NoteEntry {
+    readonly data?: JsonValue;
+    readonly inc: number;
+    readonly kind: 'note';
+    readonly name: string;
+    readonly node: string;
+    readonly time: number;
+}
+
+// @public
+export interface OwnFault {
+    readonly at: number;
+    readonly data?: JsonValue;
+    readonly ms: number;
+    readonly node: string;
+    readonly own: string;
+}
+
+// @public
+export interface OwnFaultOptions {
+    draw?: (chance: Chance) => JsonValue;
+    lastingMs?: readonly [number, number];
+    nodes?: readonly string[];
+    weight?: number;
 }
 
 // @public
@@ -451,8 +485,10 @@ export interface SetupContext {
     readonly db: {
         readonly persistence: () => Persistence;
     };
+    readonly faults: NodeFaults;
     readonly inc: number;
     readonly node: string;
+    readonly note: (name: string, data?: JsonValue) => void;
     readonly system: ActorSystem;
 }
 

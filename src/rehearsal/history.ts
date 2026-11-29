@@ -202,6 +202,25 @@ export interface JournalEntry {
 }
 
 /**
+ * An entry of the scenario's own, added by code on a node with `SetupContext.note` (decision
+ * 0049). Invariants should skip a `name` they don't know.
+ */
+export interface NoteEntry {
+  /** Always `note`. */
+  readonly kind: 'note';
+  /** When it happened, in ms of simulation time. */
+  readonly time: number;
+  /** The node whose code added it. */
+  readonly node: string;
+  /** Which incarnation of the node, from 0. */
+  readonly inc: number;
+  /** What it records, as the scenario named it. */
+  readonly name: string;
+  /** What it says, as JSON. None if the scenario gave none. */
+  readonly data?: JsonValue;
+}
+
+/**
  * One entry in a run's history. A minor version can add kinds of entry, and fields to one
  * (decision 0039), so an invariant should skip a `kind` it doesn't know.
  */
@@ -215,6 +234,7 @@ export type HistoryEntry =
   | SendEntry
   | CompleteEntry
   | DatabaseEntry
+  | NoteEntry
   | JournalEntry;
 
 /** A run's history: its entries, in the order they happened. Plain JSON. */

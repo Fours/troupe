@@ -590,10 +590,14 @@ export function WriteUp({ data }: { data: WriteupData }) {
               shrinks itself, with faults coming out and the rest getting shorter, to the smallest
               plan that still breaks it, which replays exactly from one printed line{' '}
               <Record id="0034" />. The line names the version that printed it, since a fix anywhere
-              in the cluster can change what a seed’s run does <Record id="0039" />. Getting there
-              tightened a few public pieces on the way: the JSON check that events use is now yours
-              to call <Record id="0037" />, a piped ask with a signal ends on the scheduler{' '}
-              <Record id="0038" />, and a failure can ask for a longer backoff <Record id="0041" />.
+              in the cluster can change what a seed’s run does <Record id="0039" />. A scenario can
+              add faults of its own to the plan, such as an outside service that rate limits or
+              hangs, and they’re drawn, shrunk and replayed with the cluster’s, while notes of its
+              own in the history tell its invariants what happened outside the journal{' '}
+              <Record id="0049" />. Getting there tightened a few public pieces on the way: the JSON
+              check that events use is now yours to call <Record id="0037" />, a piped ask with a
+              signal ends on the scheduler <Record id="0038" />, and a failure can ask for a longer
+              backoff <Record id="0041" />.
             </p>
             <h3>Bugs put back on purpose</h3>
             <p>

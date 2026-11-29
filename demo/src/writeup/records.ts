@@ -53,6 +53,7 @@ export const RECORDS = {
   '0046': '0046-the-api-is-a-committed-report',
   '0047': '0047-mutation-testing-on-demand',
   '0048': '0048-audition',
+  '0049': '0049-a-scenario-can-declare-faults-and-history-entries-of-its-own',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

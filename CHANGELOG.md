@@ -2,6 +2,15 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
+## Unreleased
+
+For Steadfast, and anyone rehearsing actors that call something outside the cluster: faults and history entries of a scenario's own. Nothing that worked in 1.0.0 changes, except the plans one-host scenarios draw.
+
+- `/rehearsal`: a scenario declares kinds of fault of its own in `faults.own`, each with the `nodes` it can land on, a `weight`, a `lastingMs` range and a `draw(chance)` for a JSON payload. Seeds draw them into the plan beside the built-in kinds, as `{ at, own, node, ms, data }`, and shrinking and replay lines carry them like any fault. A scenario that declares none draws the plans it did. `Fault` gains `OwnFault`, as 0039 allows a minor to ([0049](https://github.com/Fours/troupe/blob/main/docs/decisions/0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md)).
+- `SetupContext.faults`, a `NodeFaults`: `active()` gives the own faults under way on the node, and `on(listener)` hears each begin and end on the node's clock. A fault outlives a kill, so a restarted node finds it under way. A listener that throws is logged at `error` ([0049](https://github.com/Fours/troupe/blob/main/docs/decisions/0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md)).
+- `SetupContext.note(name, data)` adds a `note` entry to the history, `NoteEntry`, for invariants to read. `HistoryEntry` gains it, as 0039 allows a minor to ([0049](https://github.com/Fours/troupe/blob/main/docs/decisions/0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md)).
+- A node fault can land on a scenario's only host. Before, a one-host scenario with `nodes: true` drew no kill, pause, leave, drift or cut at all, so its seeds now draw different plans ([0049](https://github.com/Fours/troupe/blob/main/docs/decisions/0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md)).
+
 ## 1.0.0 (2026-11-28)
 
 Milestone 5: Rehearsal, and the first major version. A new entry point, `/rehearsal`, tests a whole cluster under faults in one process, and the hunt it ran fixed twenty bugs in the cluster. Still no runtime dependencies. The changes that can break code from 0.4.0 are marked **Breaking**, and from here on **Breaking** means a major version ([0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md)).
