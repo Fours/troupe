@@ -112,7 +112,7 @@ Do these in order. Each one ends with passing tests.
 | T2. Mutation testing | Done | a245e07 |
 | T3. Splitting Rehearsal's complex functions | Done | db8c633 |
 | T4. Audition, round one | Done | 0920478 |
-| T5. The fixes, the guide for agents, and round two | Done | |
+| T5. The fixes, the guide for agents, and round two | Done | 541be7b |
 | T6. Release | Not started | |
 
 ### T1. The API report

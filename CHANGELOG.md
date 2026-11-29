@@ -2,12 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
-## Unreleased
+## 1.2.0 (2026-11-29)
 
-For Steadfast's milestone 4, which rehearses agent runs on one node. Nothing that worked in 1.1.0 changes.
+Milestone 6: hardening. A guide for agents, and TSDoc where agents that had only the package went wrong, from two rounds of Audition. For Steadfast's milestone 4, a node's clock in `setup` and violations an invariant expects. Nothing that worked in 1.1.0 changes. The API reports only gain lines: the two fields below, and `Scheduler` among the types `/rehearsal` names ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
 
 - `/rehearsal`: `SetupContext.scheduler` is the incarnation's clock, the one its system's timers and `ctx.now()` run on, for code on the node that reads time or waits outside an actor. It drifts and pauses with the node, and a killed incarnation's timers never fire. It reads time and sets timers, and can't pause or change the clock ([0050](https://github.com/Fours/troupe/blob/main/docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
 - `Violation.expected`: an invariant can say a violation is a stated limit rather than a bug, and why. The run reports it in `Run.expected` beside the lease overlaps past the margin, a seed never fails on it, and `SeedResult.expected` and `RehearsalReport.expected` count it ([0050](https://github.com/Fours/troupe/blob/main/docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
+- `llms.txt`, a guide for coding agents in the [llms.txt](https://llmstxt.org) convention, ships at the package's root and is served at `troupe.kylewillett.com/llms.txt`: Troupe's model in six rules, the entry points, testing on virtual time, plain state, asks between actors, and systems on real time. Its code is one program that a test typechecks and runs, and the README's first lines point to it ([0048](https://github.com/Fours/troupe/blob/main/docs/decisions/0048-audition.md)).
+- TSDoc where Audition's agents went wrong, with no change in behaviour: warnings on `ActorRef.ask` and `ActorDef.receive` against awaiting an ask, on `ActorDef`'s state against refs, `Map` and `Set`, on `ActorSystemOptions.random`, on the in-memory stores' `clock`, on `ProjectionOptions.pollMs`, on `Cluster.leave` with nothing driving the scheduler, and on `AcknowledgedWritesOptions.kept` and `Failure.invariant`. Examples on `createTestKit`, `TestKit.events`, `ManualScheduler` with several systems, `ask` over a union protocol, `restartWithBackoff`, `snapshots`, `Sharding.init` and `Invariant.check`. `ActorContext.child` says how to send to a child, and `Replayed.message` gives its forms. Every `@example` in the package now imports what it uses and typechecks ([0048](https://github.com/Fours/troupe/blob/main/docs/decisions/0048-audition.md)).
 
 ## 1.1.0 (2026-11-29)
 
