@@ -59,6 +59,13 @@ export default tseslint.config(
     },
   },
   {
+    // Every function in the package reads in one sitting: at most 15 paths through it (milestone
+    // 6, T3). A function over it is split into named steps, or, for a list of independent
+    // checks, a table or groups, rather than given an exception.
+    files: ['src/**/*.ts'],
+    rules: { complexity: ['error', 15] },
+  },
+  {
     // Node-only code may use Node, but still reads time and chance only through what's injected
     // (decision 0003).
     files: ['src/node/**/*.ts'],

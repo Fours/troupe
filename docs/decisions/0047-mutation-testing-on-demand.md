@@ -19,16 +19,16 @@ Rehearsal's seeds test the cluster, and its invariants are what make a passing s
   - Static mutants run too. A mutant in code that runs as a file loads needs every test run again, but the targets have only 21 of them, and running them costs seconds.
   - A `timeoutFactor` of 3, not Stryker's 1.5. The planted bugs' hunts slow down when eight runners share the machine. At 1.5, two of the equivalent mutants below timed out in one full run, which counts them as killed, so the score moved from run to run.
   - Each target has its own sandbox and its own incremental file. With `--incremental`, a rerun tests only what changed, which is how the survivors were worked through.
-- **A floor per target.** Each target's floor is its recorded score, rounded down: 95 for the invariants and 96 for the core. `scripts/mutate.ts` fails, naming the target, when a run scores below it. A change that weakens the tests then fails the next run, and so does a refactor that leaves an invariant less tested. T3 splits the invariants into smaller functions, and its "no lower than T2's" check is this floor.
+- **A floor per target.** Each target's floor is its recorded score, rounded down: 96 for the invariants, raised from 95 when T3's split scored 96.06%, and 96 for the core. `scripts/mutate.ts` fails, naming the target, when a run scores below it. A change that weakens the tests then fails the next run, and so does a refactor that leaves an invariant less tested. T3 splits the invariants into smaller functions, and its "no lower than T2's" check is this floor.
 - **Every survivor is killed or listed.** A survivor that some input could tell apart from the code is a missing test, and gets one. One that no input can is equivalent. Each is listed below, with why, and stays a survivor in the reports. None is hidden with a `// Stryker disable` comment, so the invariants, the code a reader has to trust, carry no tool's markup. When `invariants.ts` or the core changes, the run is redone, and each new survivor is killed or added here. AGENTS.md says so.
 - **Built in the test, never at module level.** Stryker turns a mutant on in a `beforeAll`, once a test file's module code has run. An invariant built at module level, as `invariants.test.ts` built `kept`, `fresh` and the list of all seven, is checked with every mutant off, so the mutants in its options passed. Those three are now built in each test.
 - **On demand, not on every push.** The Mutation workflow (`.github/workflows/mutate.yml`) runs `npm run mutate` on `workflow_dispatch`, uploads Stryker's HTML and JSON reports, and fails below a floor. A recorded run's scores go in `data/`, with `--record`.
 
 ### Equivalent mutants
 
-Line numbers are those of the recorded run.
+Line numbers are those of the latest recorded run, after T3 split the invariants into named steps (2026-11-29, see Evidence).
 
-**`src/rehearsal/invariants.ts`**, 29:
+**`src/rehearsal/invariants.ts`**, 28:
 
 | Line | Mutant | Why no input tells it apart |
 | --- | --- | --- |
@@ -40,19 +40,18 @@ Line numbers are those of the recorded run.
 | 209, 210 | `a < spans.length` → `<=`, and the same for `b` | The extra index is `undefined`, which the next line's check skips. |
 | 242 | `from < best[0]` → `false`, and → `<=` | `active` returns each instance's spans in order of time and apart, so the first overlap found is always the earliest. |
 | 318 | `writes`' default `[]` → `['Stryker was here']` | With no `write` there's no `kept`, which the option check makes sure of, and `check` returns before it reads `writes`. |
-| 496 | `'a message'` → `''` | Unreachable. A delivery is counted only when some send has its key, so `find` always finds an operation. |
-| 534 | `open.delete(key)` → removed, for a stop in `orderPerPair` | No later entry has that holder: a restart has a new uid. Another stop only closes its own holds. |
-| 540 | the check for shard events → `false` | Every other event goes to the release branch under the key `<holder> null null`, which no acquired hold has, since only shard events carry `entityType` and `shard`. |
-| 586 | `i.from <= d.entry.time` → `true` | `instances` lists instances in order of `from`, so the first one that ends after the delivery and started before it is also the first one that ends after it. |
-| 596, 597 | `i < list.length` → `<=`, and the same for `j` | The extra index is `undefined`, which the next line's check skips. |
-| 607 | `d1.holder !== d2.holder` → `false` | `instanceOf` matches the holder, so deliveries on two holders never share an instance, and the next check skips them. |
-| 610 | `d2.entry.time === d1.entry.time` → `true` | The history is in order of time, so a delivery earlier in time is also earlier in the history, and the tie-break can't skip it. |
-| 611 | `indexOf(d2) > indexOf(d1)` → `>=` | The two are equal only for the same delivery, which needs two sends of one message, and those are skipped first (see Evidence). |
-| 666 | `''` → `'Stryker was here!'`, twice, in the id of an entry with no node | Only `start`, `stop` and `event` entries use the id, and those all have a node and an incarnation. |
-| 680 | `typeof e.event.address !== 'string'` → `false` | Every member event has a string address, and other events set nothing in a view. |
-| 683, 684 | `'leaving'` → `''`, and `'down'` → `''` | A view's status is only compared with `'up'`. |
-| 712 | `e.event.type === 'shardReleased'` → `true` | Shard events are the only ones with `entityType`, `shard` and `node`, so no other event can match a held lease's holder. `shardAcquired` is handled the line before. |
-| 793 | `kill.kill === undefined` → `false` | A fault that isn't a kill names no node, and no instance's node is `undefined`, so it has no entities to check. |
+| 548 | `'a message'` → `''`, in `atMostOnce` | Unreachable. A delivery is counted only when some send has its key, so `find` always finds an operation. |
+| 676 | `i.from <= d.entry.time` → `true`, in `instanceOf` | `instances` lists instances in order of `from`, so the first one that ends after the delivery and started before it is also the first one that ends after it. |
+| 693 | `open.delete(key)` → removed, for a stop in `shardHolds` | No later entry has that holder: a restart has a new uid. Another stop only closes its own holds. |
+| 699 | the check for shard events → `false`, in `shardHolds` | Every other event goes to the release branch under the key `<holder> null null`, which no acquired hold has, since only shard events carry `entityType` and `shard`. |
+| 607, 608 | `i < list.length` → `<=`, and the same for `j`, in `orderPerPair` | The extra index is `undefined`, which the next line's check skips. |
+| 643 | `d1.holder !== d2.holder` → `false`, in `overtook` | `instanceOf` matches the holder, so deliveries on two holders never share an instance, and the next check skips them. |
+| 666 | `a.entry.time === b.entry.time` → `true`, in `deliveredBefore` | The history is in order of time, so a delivery later in time is also later in the history, and the comparison of places gives the same answer. |
+| 808 | `''` → `'Stryker was here!'`, twice, in the id of an entry with no node, in `membersAt` | Only `start`, `stop` and `event` entries use the id, and those all have a node and an incarnation. |
+| 829 | `typeof event.address !== 'string'` → `false`, in `see` | Every member event has a string address, and other events set nothing in a view. |
+| 833, 834 | `'leaving'` → `''`, and `'down'` → `''`, in `see` | A view's status is only compared with `'up'`. |
+| 872 | `e.event.type === 'shardReleased'` → `true`, in `heldAt` | Shard events are the only ones with `entityType`, `shard` and `node`, so no other event can match a held lease's holder. `shardAcquired` is handled the line before. |
+| 973 | `kill.kill === undefined` → `false`, in `failoverWithin` | A fault that isn't a kill names no node, and no instance's node is `undefined`, so it has no entities to check. |
 
 **The actor core**, 23:
 
@@ -98,7 +97,7 @@ Line numbers are those of the recorded run.
 | `timers.ts` | 47, 0 / 8, 0 | 85.45% | 54, 0 / 1, 0 | 98.18% |
 | The core, all five | 524, 44 / 101, 8 | 83.89% | 626, 42 / 23, 0 | 96.67% |
 
-Before is the first run, with static mutants skipped: 3 in the invariants and 18 in the core. After is the recorded run, with every static mutant run, and all of them killed. The invariants' run took 128 s, and the core's 53 s ([raw data](data/0047-mutation-2026-11-28.json)). The 29 and 23 survivors are the two tables above, one for one, so after is 100% of the mutants some input can tell apart. The invariants' six timeouts are loops whose counter a mutant sent the wrong way, which never end.
+Before is the first run, with static mutants skipped: 3 in the invariants and 18 in the core. After is the recorded run, with every static mutant run, and all of them killed. The invariants' run took 128 s, and the core's 53 s ([raw data](data/0047-mutation-2026-11-28.json)). The 29 and 23 survivors were the two tables above, one for one, so after is 100% of the mutants some input can tell apart. T3's split moved the invariants' rows, below. The invariants' six timeouts are loops whose counter a mutant sent the wrong way, which never end.
 
 **What killed them:**
 
@@ -118,6 +117,12 @@ Before is the first run, with static mutants skipped: 3 in the invariants and 18
 - **An actor told by a `spawned` listener, before it had started, took two turns a round.** `system.ts` publishes `spawned` between creating a cell and starting it. A listener's tell scheduled the cell, and `start()` scheduled it again, so it sat in the dispatcher's ready queue twice. With a throughput of 1, its log went `X:1, Y:1, X:2, X:3, Y:2, Y:3`. Two mutants that stopped the second scheduling survived. `start()` now schedules only a cell that isn't scheduled already. `test/dispatcher.test.ts` fails without the fix.
 
 **The workflow, on demand:** its first run ([46218746619](https://github.com/Fours/troupe/actions/runs/46218746619)), on GitHub's `ubuntu-latest` with two test runners, scored the same as the recorded run on every file. It took 1,391 s for the invariants and 340 s for the core: 29 minutes in all, inside the job's 60.
+
+**After T3's split (2026-11-29):** milestone 6's T3 split each invariant's `check` into named steps, under lint's complexity limit of 15, and the run was redone ([raw data](data/0047-mutation-2026-11-29.json)). The invariants scored 96.06%: 677 killed, 6 timed out, 27 survived and 1 with no coverage, in 130 s. The core, which T3 didn't touch, scored 96.67% again, with the same 23 survivors. The invariants' table above has the new lines, and each row names the function its code is in now.
+
+- **One row fewer.** `orderPerPair`'s check for two sends of one message, the first bug above, is now part of `deliveredBefore`: a delivery isn't before itself. The test of a message sent twice kills the mutant that turns its `<` into `<=`, so the old row for `indexOf(d2) > indexOf(d1)` → `>=` is gone.
+- **A first split scored lower, at 95.63%,** with two new survivors. It kept the separate check for one message sent twice, which the new comparison had made redundant, and it compared times with an early return, whose `<` → `<=` no input could tell apart. Folding both into one expression killed them. A split can add equivalent mutants as well as move them, and the floor is what showed it.
+- **The floor for the invariants is 96 now,** the new score rounded down.
 
 ## Consequences
 

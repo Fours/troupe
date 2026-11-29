@@ -406,10 +406,6 @@ function checkInit<M, S>(opts: EntityTypeOptions<M, S>): CheckedInit<M, S> {
     host = true,
     schema,
     bufferSize = 1_000,
-    passivation,
-    remember = false,
-    rebalanceMs = 2_000,
-    maxHandoffs = 2,
   } = opts;
   if (!isValidName(type)) {
     throw new TypeError(
@@ -433,6 +429,23 @@ function checkInit<M, S>(opts: EntityTypeOptions<M, S>): CheckedInit<M, S> {
     throw new TypeError('sharding.init: schema must be a Standard Schema, with ~standard.validate');
   }
   checkInt(bufferSize, 'sharding.init: bufferSize');
+  return {
+    type,
+    entity,
+    shardCount,
+    supervision,
+    host,
+    schema,
+    bufferSize,
+    ...checkLifecycle(opts),
+  };
+}
+
+// How a type's entities passivate, are remembered, and move between nodes.
+function checkLifecycle<M, S>(
+  opts: EntityTypeOptions<M, S>,
+): Pick<CheckedInit<M, S>, 'idleMs' | 'remember' | 'rebalanceMs' | 'maxHandoffs'> {
+  const { passivation, remember = false, rebalanceMs = 2_000, maxHandoffs = 2 } = opts;
   let idleMs: number | undefined;
   if (passivation !== undefined) {
     checkKeys(passivation, PASSIVATION_OPTIONS, 'sharding.init: passivation');
@@ -449,19 +462,7 @@ function checkInit<M, S>(opts: EntityTypeOptions<M, S>): CheckedInit<M, S> {
   }
   checkInt(rebalanceMs, 'sharding.init: rebalanceMs');
   checkInt(maxHandoffs, 'sharding.init: maxHandoffs');
-  return {
-    type,
-    entity,
-    shardCount,
-    supervision,
-    host,
-    schema,
-    bufferSize,
-    idleMs,
-    remember,
-    rebalanceMs,
-    maxHandoffs,
-  };
+  return { idleMs, remember, rebalanceMs, maxHandoffs };
 }
 
 function isStandardSchema(value: unknown): value is StandardSchemaV1 {

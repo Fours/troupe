@@ -282,34 +282,7 @@ export async function rehearseWith(
   opts: RehearseOptions,
   internals: RehearseInternals,
 ): Promise<RehearsalReport> {
-  checkKeys(opts, OPTIONS, 'rehearse');
-  const seeds = opts.seeds as { from?: unknown; count?: unknown } | null | undefined;
-  if (typeof seeds !== 'object' || seeds === null) {
-    throw new TypeError(`rehearse: seeds must be { from, count }, got ${describe(seeds)}`);
-  }
-  checkKeys(seeds, new Set(['from', 'count']), 'rehearse: seeds');
-  if (typeof seeds.from !== 'number' || !Number.isSafeInteger(seeds.from)) {
-    throw new TypeError(`rehearse: seeds.from must be a safe integer, got ${describe(seeds.from)}`);
-  }
-  checkInt(seeds.count, 'rehearse: seeds.count', { min: 0 });
-  const ignore = opts.ignore ?? [];
-  if (!Array.isArray(ignore) || ignore.some((name) => typeof name !== 'string')) {
-    throw new TypeError(
-      `rehearse: ignore must be a list of invariant names, got ${describe(ignore)}`,
-    );
-  }
-  const maxFailures = opts.maxFailures ?? Infinity;
-  if (maxFailures !== Infinity) checkInt(maxFailures, 'rehearse: maxFailures');
-  const maxShrinkRuns = opts.maxShrinkRuns ?? 500;
-  checkInt(maxShrinkRuns, 'rehearse: maxShrinkRuns', { min: 0 });
-  const every = opts.determinismEvery ?? 0;
-  checkInt(every, 'rehearse: determinismEvery', { min: 0 });
-  if (opts.onSeed !== undefined && typeof opts.onSeed !== 'function') {
-    throw new TypeError(`rehearse: onSeed must be a function, got ${describe(opts.onSeed)}`);
-  }
-  const from = seeds.from;
-  const count = seeds.count as number;
-
+  const { from, count, ignore, maxFailures, maxShrinkRuns, every } = checkRehearse(opts);
   let runs = 0;
   let expected = 0;
   const failures: Failure[] = [];
@@ -338,6 +311,48 @@ export async function rehearseWith(
     failures.push(failure);
   }
   return { seeds: count, runs, failures, failing, expected, nondeterministic };
+}
+
+// rehearse's options, checked, with their defaults.
+function checkRehearse(opts: RehearseOptions): {
+  from: number;
+  count: number;
+  ignore: readonly string[];
+  maxFailures: number;
+  maxShrinkRuns: number;
+  every: number;
+} {
+  checkKeys(opts, OPTIONS, 'rehearse');
+  const { from, count } = checkSeeds(opts.seeds);
+  const ignore = opts.ignore ?? [];
+  if (!Array.isArray(ignore) || ignore.some((name) => typeof name !== 'string')) {
+    throw new TypeError(
+      `rehearse: ignore must be a list of invariant names, got ${describe(ignore)}`,
+    );
+  }
+  const maxFailures = opts.maxFailures ?? Infinity;
+  if (maxFailures !== Infinity) checkInt(maxFailures, 'rehearse: maxFailures');
+  const maxShrinkRuns = opts.maxShrinkRuns ?? 500;
+  checkInt(maxShrinkRuns, 'rehearse: maxShrinkRuns', { min: 0 });
+  const every = opts.determinismEvery ?? 0;
+  checkInt(every, 'rehearse: determinismEvery', { min: 0 });
+  if (opts.onSeed !== undefined && typeof opts.onSeed !== 'function') {
+    throw new TypeError(`rehearse: onSeed must be a function, got ${describe(opts.onSeed)}`);
+  }
+  return { from, count, ignore, maxFailures, maxShrinkRuns, every };
+}
+
+function checkSeeds(value: unknown): { from: number; count: number } {
+  const seeds = value as { from?: unknown; count?: unknown } | null | undefined;
+  if (typeof seeds !== 'object' || seeds === null) {
+    throw new TypeError(`rehearse: seeds must be { from, count }, got ${describe(seeds)}`);
+  }
+  checkKeys(seeds, new Set(['from', 'count']), 'rehearse: seeds');
+  if (typeof seeds.from !== 'number' || !Number.isSafeInteger(seeds.from)) {
+    throw new TypeError(`rehearse: seeds.from must be a safe integer, got ${describe(seeds.from)}`);
+  }
+  checkInt(seeds.count, 'rehearse: seeds.count', { min: 0 });
+  return { from: seeds.from, count: seeds.count as number };
 }
 
 /** What {@link replay} found. */

@@ -110,7 +110,7 @@ Do these in order. Each one ends with passing tests.
 | --- | --- | --- |
 | T1. The API report | Done | 70a3e63 |
 | T2. Mutation testing | Done | a245e07 |
-| T3. Splitting Rehearsal's complex functions | Not started | |
+| T3. Splitting Rehearsal's complex functions | Done | |
 | T4. Audition, round one | Not started | |
 | T5. The fixes, the guide for agents, and round two | Not started | |
 | T6. Release | Not started | |
@@ -153,10 +153,12 @@ Write [0047](#decision-records).
 
 **Done when:**
 
-- [ ] Lint fails on a function in `src/` over a complexity of 15, and none is over it
-- [ ] Seeds 1 to 10,000 draw byte-identical plans, in both modes, before and after
-- [ ] The planted bugs' hunts, the found bugs' plans and the recorded runs replay unchanged
-- [ ] A mutation run on the split invariants scores no lower than T2's
+- [x] Lint fails on a function in `src/` over a complexity of 15, and none is over it
+- [x] Seeds 1 to 10,000 draw byte-identical plans, in both modes, before and after
+- [x] The planted bugs' hunts, the found bugs' plans and the recorded runs replay unchanged
+- [x] A mutation run on the split invariants scores no lower than T2's
+
+Outside `src/`, 15 functions in the demo, Backstage's UI, the scripts, the examples and the bench are over 15 too. The rule stays on `src/`, the package, as the spec says, and they're left as they are.
 
 ### T4. Audition, round one
 

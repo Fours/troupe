@@ -67,26 +67,49 @@ export async function shrink(
   stillFails: StillFails,
   maxRuns: number,
 ): Promise<Shrunk> {
-  let current: Fault[] = [...plan];
-  let violation = found;
-  const untilMs = world.durationMs;
-  let runs = 0;
-  const attempt = async (next: Fault[], until: number): Promise<boolean> => {
-    if (runs >= maxRuns) return false;
-    runs++;
-    const v = await stillFails(next, until);
-    if (v === undefined) return false;
-    violation = v;
-    return true;
+  const s: Shrinking = {
+    current: [...plan],
+    violation: found,
+    runs: 0,
+    maxRuns,
+    world,
+    stillFails,
   };
+  await removeFaults(s);
+  // Moving a fault re-sorts the plan, so each is found again by identity rather than by its place.
+  for (const original of [...s.current]) await shortenFault(s, original);
+  const untilMs = await cutRun(s);
+  return { plan: s.current, untilMs, violation: s.violation, runs: s.runs };
+}
 
-  // 1. Remove faults, in chunks that halve down to one.
-  for (let size = Math.max(1, Math.floor(current.length / 2)); size >= 1;) {
+// A shrink under way: the plan so far, the violation it last found, and the runs it has had.
+interface Shrinking {
+  current: Fault[];
+  violation: Violation;
+  runs: number;
+  readonly maxRuns: number;
+  readonly world: ShrinkWorld;
+  readonly stillFails: StillFails;
+}
+
+// Runs `next`, ended at `until`, if there are runs left: whether it still fails.
+async function attempt(s: Shrinking, next: Fault[], until: number): Promise<boolean> {
+  if (s.runs >= s.maxRuns) return false;
+  s.runs++;
+  const v = await s.stillFails(next, until);
+  if (v === undefined) return false;
+  s.violation = v;
+  return true;
+}
+
+// 1. Remove faults, in chunks that halve down to one.
+async function removeFaults(s: Shrinking): Promise<void> {
+  for (let size = Math.max(1, Math.floor(s.current.length / 2)); size >= 1;) {
     let removed = false;
-    for (let start = 0; start < current.length && runs < maxRuns;) {
-      const next = [...current.slice(0, start), ...current.slice(start + size)];
-      if (await attempt(next, untilMs)) {
-        current = next;
+    for (let start = 0; start < s.current.length && s.runs < s.maxRuns;) {
+      const next = [...s.current.slice(0, start), ...s.current.slice(start + size)];
+      if (await attempt(s, next, s.world.durationMs)) {
+        s.current = next;
         removed = true;
       } else {
         start += size;
@@ -96,40 +119,42 @@ export async function shrink(
     if (size === 1) continue;
     size = Math.max(1, Math.floor(size / 2));
   }
+}
 
-  // 2. Shorten each fault: halve its length, then move its start later. Moving one re-sorts the
-  // plan, so each is found again by identity rather than by its place.
-  for (const original of [...current]) {
-    let fault = original;
-    const replace = async (edited: Fault): Promise<boolean> => {
-      const next = sorted(current.map((f) => (f === fault ? edited : f)));
-      if (!(await attempt(next, untilMs))) return false;
-      fault = edited;
-      current = next;
-      return true;
-    };
-    const key = durationKey(fault);
-    if (key !== undefined) {
-      for (;;) {
-        const half = Math.floor((fault as unknown as Record<DurationKey, number>)[key] / 2);
-        if (half < 1 || runs >= maxRuns || !(await replace(withDuration(fault, key, half)))) break;
-      }
-    }
-    // Later, by half of what's left before the quiet tail each time it still fails.
-    let shift = Math.floor((world.quietFrom - endOf(fault)) / 2);
-    while (shift >= 1 && runs < maxRuns) {
-      if (await replace({ ...fault, at: fault.at + shift })) {
-        shift = Math.floor((world.quietFrom - endOf(fault)) / 2);
-      } else {
-        shift = Math.floor(shift / 2);
-      }
+// 2. Shorten one fault: halve its length, then move its start later.
+async function shortenFault(s: Shrinking, original: Fault): Promise<void> {
+  let fault = original;
+  const replace = async (edited: Fault): Promise<boolean> => {
+    const next = sorted(s.current.map((f) => (f === fault ? edited : f)));
+    if (!(await attempt(s, next, s.world.durationMs))) return false;
+    fault = edited;
+    s.current = next;
+    return true;
+  };
+  const key = durationKey(fault);
+  if (key !== undefined) {
+    for (;;) {
+      const half = Math.floor((fault as unknown as Record<DurationKey, number>)[key] / 2);
+      if (half < 1 || s.runs >= s.maxRuns || !(await replace(withDuration(fault, key, half))))
+        break;
     }
   }
+  // Later, by half of what's left before the quiet tail each time it still fails.
+  let shift = Math.floor((s.world.quietFrom - endOf(fault)) / 2);
+  while (shift >= 1 && s.runs < s.maxRuns) {
+    if (await replace({ ...fault, at: fault.at + shift })) {
+      shift = Math.floor((s.world.quietFrom - endOf(fault)) / 2);
+    } else {
+      shift = Math.floor(shift / 2);
+    }
+  }
+}
 
-  // 3. Cut the run just past the violation.
-  let until = untilMs;
-  const cut = Math.max(violation.time, violation.until ?? 0) + 1;
-  if (Number.isFinite(cut) && cut < untilMs && (await attempt(current, cut))) until = cut;
-
-  return { plan: current, untilMs: until, violation, runs };
+// 3. Cut the run just past the violation: where it ends now.
+async function cutRun(s: Shrinking): Promise<number> {
+  const cut = Math.max(s.violation.time, s.violation.until ?? 0) + 1;
+  if (Number.isFinite(cut) && cut < s.world.durationMs && (await attempt(s, s.current, cut))) {
+    return cut;
+  }
+  return s.world.durationMs;
 }

@@ -1,0 +1,443 @@
+[
+  {
+    "target": "invariants",
+    "score": 96.06,
+    "seconds": 130,
+    "files": [
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "killed": 677,
+        "timeout": 6,
+        "survived": 27,
+        "noCoverage": 1,
+        "compileError": 483,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 96.06
+      }
+    ],
+    "survivors": [
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 63,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 103,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 180,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "pTo < a"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 180,
+        "column": 23,
+        "mutator": "EqualityOperator",
+        "replacement": "pFrom > b"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 182,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 182,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "pFrom >= a"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 183,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 183,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "pTo <= b"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 209,
+        "column": 25,
+        "mutator": "EqualityOperator",
+        "replacement": "a <= spans.length"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 210,
+        "column": 31,
+        "mutator": "EqualityOperator",
+        "replacement": "b <= spans.length"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 242,
+        "column": 47,
+        "mutator": "EqualityOperator",
+        "replacement": "from <= best[0]"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 242,
+        "column": 47,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 318,
+        "column": 45,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[\"Stryker was here\"]"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 548,
+        "column": 60,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 607,
+        "column": 25,
+        "mutator": "EqualityOperator",
+        "replacement": "i <= list.length"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 608,
+        "column": 31,
+        "mutator": "EqualityOperator",
+        "replacement": "j <= list.length"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 643,
+        "column": 47,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 666,
+        "column": 6,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 676,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 693,
+        "column": 9,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 699,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 808,
+        "column": 42,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 808,
+        "column": 77,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 829,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 833,
+        "column": 55,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 834,
+        "column": 52,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 872,
+        "column": 14,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/rehearsal/invariants.ts",
+        "line": 973,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      }
+    ]
+  },
+  {
+    "target": "core",
+    "score": 96.67,
+    "seconds": 58,
+    "files": [
+      {
+        "file": "src/ask.ts",
+        "killed": 52,
+        "timeout": 0,
+        "survived": 0,
+        "noCoverage": 0,
+        "compileError": 60,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 100
+      },
+      {
+        "file": "src/cell.ts",
+        "killed": 382,
+        "timeout": 34,
+        "survived": 21,
+        "noCoverage": 0,
+        "compileError": 291,
+        "runtimeError": 1,
+        "ignored": 0,
+        "score": 95.19
+      },
+      {
+        "file": "src/dispatcher.ts",
+        "killed": 27,
+        "timeout": 4,
+        "survived": 0,
+        "noCoverage": 0,
+        "compileError": 5,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 100
+      },
+      {
+        "file": "src/supervision.ts",
+        "killed": 111,
+        "timeout": 4,
+        "survived": 1,
+        "noCoverage": 0,
+        "compileError": 81,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 99.13
+      },
+      {
+        "file": "src/timers.ts",
+        "killed": 54,
+        "timeout": 0,
+        "survived": 1,
+        "noCoverage": 0,
+        "compileError": 20,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 98.18
+      }
+    ],
+    "survivors": [
+      {
+        "file": "src/cell.ts",
+        "line": 243,
+        "column": 15,
+        "mutator": "BooleanLiteral",
+        "replacement": "true"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 350,
+        "column": 41,
+        "mutator": "BlockStatement",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 351,
+        "column": 5,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 460,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 460,
+        "column": 9,
+        "mutator": "EqualityOperator",
+        "replacement": "this.#tracked >= 0"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 497,
+        "column": 5,
+        "mutator": "UpdateOperator",
+        "replacement": "this.#tracked++"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 869,
+        "column": 5,
+        "mutator": "UpdateOperator",
+        "replacement": "this.#incarnation--"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 926,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 926,
+        "column": 9,
+        "mutator": "LogicalOperator",
+        "replacement": "this.#phase !== 'running' && target === this"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 926,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 926,
+        "column": 38,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 938,
+        "column": 5,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 942,
+        "column": 42,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 964,
+        "column": 23,
+        "mutator": "EqualityOperator",
+        "replacement": "this.#tracked >= 0"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 964,
+        "column": 23,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 965,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 965,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 965,
+        "column": 20,
+        "mutator": "UpdateOperator",
+        "replacement": "this.#tracked++"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 1026,
+        "column": 5,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 1029,
+        "column": 5,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/cell.ts",
+        "line": 1049,
+        "column": 5,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/supervision.ts",
+        "line": 220,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/timers.ts",
+        "line": 44,
+        "column": 40,
+        "mutator": "UpdateOperator",
+        "replacement": "--this.#generation"
+      }
+    ]
+  }
+]

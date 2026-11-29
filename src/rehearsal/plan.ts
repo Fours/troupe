@@ -339,17 +339,21 @@ const SHAPES: Readonly<Record<string, readonly string[]>> = {
  */
 export function checkFaults(opts: FaultOptions = {}, spares: number): CheckedFaults {
   checkKeys(opts, FAULT_OPTIONS, 'scenario: faults');
-  const { nodes, clocks, disks, only, perMinute = 6, concurrent = 2 } = opts;
-  const network: unknown = opts.network;
-  for (const [name, value] of [
-    ['nodes', nodes],
-    ['clocks', clocks],
-    ['disks', disks],
-  ] as const) {
+  const mode = checkGroups(opts);
+  const kinds =
+    opts.only === undefined ? groupKinds(opts, mode, spares) : checkOnly(opts.only, mode, spares);
+  return { mode, kinds, ...checkRates(opts) };
+}
+
+// The groups' switches, and the network's mode, which `network` sets.
+function checkGroups(opts: FaultOptions): NetworkMode {
+  for (const name of ['nodes', 'clocks', 'disks'] as const) {
+    const value: unknown = opts[name];
     if (value !== undefined && typeof value !== 'boolean') {
       throw new TypeError(`scenario: faults.${name} must be a boolean, got ${describe(value)}`);
     }
   }
+  const network: unknown = opts.network;
   if (
     network !== undefined &&
     typeof network !== 'boolean' &&
@@ -360,36 +364,49 @@ export function checkFaults(opts: FaultOptions = {}, spares: number): CheckedFau
       `scenario: faults.network must be a boolean, "contract" or "chaos", got ${describe(network)}`,
     );
   }
-  const mode: NetworkMode = network === 'chaos' ? 'chaos' : 'contract';
-  let kinds: FaultKind[];
-  if (only === undefined) {
-    kinds = [];
-    if (nodes === true) kinds.push(...GROUPS.nodes);
-    if (clocks === true) kinds.push(...GROUPS.clocks);
-    if (network !== undefined && network !== false) kinds.push(...GROUPS.network);
-    if (disks === true) kinds.push(...GROUPS.disks);
-    kinds = kinds.filter(
-      (k) => (mode === 'chaos' || !CHAOS_ONLY.has(k)) && (k !== 'join' || spares > 0),
+  return network === 'chaos' ? 'chaos' : 'contract';
+}
+
+// The kinds the groups switched on draw, in GROUPS' order, which is the order seeds pick from:
+// without those that need chaos mode in contract mode, or joins with no spare to join.
+function groupKinds(opts: FaultOptions, mode: NetworkMode, spares: number): FaultKind[] {
+  const on: Record<keyof typeof GROUPS, boolean> = {
+    nodes: opts.nodes === true,
+    clocks: opts.clocks === true,
+    network: opts.network !== undefined && opts.network !== false,
+    disks: opts.disks === true,
+  };
+  return (Object.keys(GROUPS) as (keyof typeof GROUPS)[])
+    .flatMap((group) => (on[group] ? GROUPS[group] : []))
+    .filter((k) => (mode === 'chaos' || !CHAOS_ONLY.has(k)) && (k !== 'join' || spares > 0));
+}
+
+// The kinds `only` names, in KINDS' order.
+function checkOnly(only: unknown, mode: NetworkMode, spares: number): FaultKind[] {
+  if (!Array.isArray(only)) {
+    throw new TypeError(
+      `scenario: faults.only must be a list of fault kinds, got ${describe(only)}`,
     );
-  } else {
-    if (!Array.isArray(only)) {
-      throw new TypeError(
-        `scenario: faults.only must be a list of fault kinds, got ${describe(only)}`,
-      );
-    }
-    for (const kind of only as unknown[]) {
-      if (typeof kind !== 'string' || !(KINDS as readonly string[]).includes(kind)) {
-        throw new TypeError(`scenario: faults.only: no fault kind ${describe(kind)}`);
-      }
-      if (mode === 'contract' && CHAOS_ONLY.has(kind as FaultKind)) {
-        throw new TypeError(`scenario: faults.only: ${kind} needs faults.network "chaos"`);
-      }
-      if (kind === 'join' && spares === 0) {
-        throw new TypeError('scenario: faults.only: join needs spares');
-      }
-    }
-    kinds = KINDS.filter((k) => only.includes(k));
   }
+  for (const kind of only as unknown[]) {
+    if (typeof kind !== 'string' || !(KINDS as readonly string[]).includes(kind)) {
+      throw new TypeError(`scenario: faults.only: no fault kind ${describe(kind)}`);
+    }
+    if (mode === 'contract' && CHAOS_ONLY.has(kind as FaultKind)) {
+      throw new TypeError(`scenario: faults.only: ${kind} needs faults.network "chaos"`);
+    }
+    if (kind === 'join' && spares === 0) {
+      throw new TypeError('scenario: faults.only: join needs spares');
+    }
+  }
+  return KINDS.filter((k) => (only as unknown[]).includes(k));
+}
+
+// How often faults start, how many at once, and how long each lasts.
+function checkRates(
+  opts: FaultOptions,
+): Pick<CheckedFaults, 'perMinute' | 'concurrent' | 'lasting'> {
+  const { perMinute = 6, concurrent = 2 } = opts;
   if (typeof perMinute !== 'number' || !(perMinute > 0 && perMinute <= 600)) {
     throw new TypeError(
       `scenario: faults.perMinute must be a number above 0 and at most 600, got ${describe(perMinute)}`,
@@ -398,7 +415,7 @@ export function checkFaults(opts: FaultOptions = {}, spares: number): CheckedFau
   checkInt(concurrent, 'scenario: faults.concurrent');
   const lasting = checkRange(opts.lastingMs ?? [1_000, 8_000], 'scenario: faults.lastingMs');
   if (lasting[0] < 1) throw new TypeError('scenario: faults.lastingMs must start at 1 ms or more');
-  return { mode, kinds, perMinute, concurrent, lasting };
+  return { perMinute, concurrent, lasting };
 }
 
 /** The kind of a fault, by the key that names it. */
@@ -463,6 +480,16 @@ export function checkPlan(plan: unknown, world: PlanWorld): FaultPlan {
   });
 }
 
+// One fault being checked: its keys, its time and place in the plan, and what it's checked
+// against.
+interface FaultCheck {
+  readonly f: Record<string, unknown>;
+  readonly at: number;
+  readonly where: string;
+  readonly world: PlanWorld;
+  readonly everyone: readonly string[];
+}
+
 function checkFault(
   f: Record<string, unknown>,
   name: string,
@@ -471,150 +498,182 @@ function checkFault(
   world: PlanWorld,
   everyone: readonly string[],
 ): Fault {
-  const host = (value: unknown, what: string): string =>
-    oneOf(value, world.hosts, `${where}.${what}`, 'a host');
-  const anyone = (value: unknown, what: string): string =>
-    oneOf(value, everyone, `${where}.${what}`, 'a node');
-  const ms = (key: string): number => {
-    checkInt(f[key], `${where}.${key}`);
-    return f[key] as number;
-  };
-  const peer = (node: string): { peer?: string } => {
-    if (f.peer === undefined) return {};
-    const p = anyone(f.peer, 'peer');
-    if (p === node) throw new TypeError(`${where}.peer must be another node than ${node}`);
-    return { peer: p };
-  };
-  const chaos = (what: string): void => {
-    if (world.mode !== 'chaos')
-      throw new TypeError(`${where}: ${what} needs the network in chaos mode`);
-  };
-  switch (name) {
-    case 'kill':
-      return { at, kill: host(f.kill, 'kill'), restartAfterMs: ms('restartAfterMs') };
-    case 'pause':
-      return { at, pause: host(f.pause, 'pause'), ms: ms('ms') };
-    case 'leave':
-      return { at, leave: host(f.leave, 'leave'), rejoinAfterMs: ms('rejoinAfterMs') };
-    case 'join':
-      return { at, join: oneOf(f.join, world.spares, `${where}.join`, 'a spare') };
-    case 'partition': {
-      const sides = f.partition;
-      if (!Array.isArray(sides) || sides.length !== 2) {
-        throw new TypeError(
-          `${where}.partition must be two lists of nodes, got ${describe(sides)}`,
-        );
-      }
-      const [a, b] = (sides as unknown[]).map((side, s) => {
-        if (!Array.isArray(side) || side.length === 0) {
-          throw new TypeError(`${where}.partition[${String(s)}] must be a non-empty list of nodes`);
-        }
-        return (side as unknown[]).map((n, j) =>
-          anyone(n, `partition[${String(s)}][${String(j)}]`),
-        );
-      }) as [string[], string[]];
-      const shared = a.find((n) => b.includes(n));
-      if (shared !== undefined || new Set(a).size < a.length || new Set(b).size < b.length) {
-        throw new TypeError(`${where}.partition names ${shared ?? 'a node'} more than once`);
-      }
-      if (f.oneWay !== undefined && f.oneWay !== true) {
-        throw new TypeError(`${where}.oneWay must be true or absent, got ${describe(f.oneWay)}`);
-      }
-      return {
-        at,
-        partition: [a, b],
-        ...(f.oneWay === true ? { oneWay: true as const } : {}),
-        ms: ms('ms'),
-      };
+  // checkPlan has made sure `name` is one of SHAPES' keys, and FAULT_CHECKS has them all.
+  const check = FAULT_CHECKS[name] as (c: FaultCheck) => Fault;
+  return check({ f, at, where, world, everyone });
+}
+
+// Each kind's check, by the key that names it. Each checks its keys in the order they're listed,
+// so a fault with two bad keys always names the same one.
+const FAULT_CHECKS: Readonly<Record<string, (c: FaultCheck) => Fault>> = {
+  kill: (c) => ({ at: c.at, kill: host(c, 'kill'), restartAfterMs: msOf(c, 'restartAfterMs') }),
+  pause: (c) => ({ at: c.at, pause: host(c, 'pause'), ms: msOf(c, 'ms') }),
+  leave: (c) => ({ at: c.at, leave: host(c, 'leave'), rejoinAfterMs: msOf(c, 'rejoinAfterMs') }),
+  join: (c) => ({ at: c.at, join: oneOf(c.f.join, c.world.spares, `${c.where}.join`, 'a spare') }),
+  partition: checkPartition,
+  reset: checkReset,
+  delay: (c) => {
+    const node = anyone(c, c.f.delay, 'delay');
+    const latencyMs = checkRange(c.f.latencyMs, `${c.where}.latencyMs`);
+    return { at: c.at, delay: node, ...peerOf(c, node), latencyMs, ms: msOf(c, 'ms') };
+  },
+  reorder: checkReorder,
+  lose: (c) => {
+    const { node, rate, peer } = checkLossy(c, 'lose');
+    return { at: c.at, lose: node, ...peer, rate, ms: msOf(c, 'ms') };
+  },
+  duplicate: (c) => {
+    const { node, rate, peer } = checkLossy(c, 'duplicate');
+    return { at: c.at, duplicate: node, ...peer, rate, ms: msOf(c, 'ms') };
+  },
+  disk: checkDisk,
+  cut: (c) => ({ at: c.at, cut: anyone(c, c.f.cut, 'cut'), ms: msOf(c, 'ms') }),
+  jump: (c) => {
+    checkInt(c.f.jump, `${c.where}.jump`);
+    return { at: c.at, jump: c.f.jump as number };
+  },
+  drift: (c) => {
+    const ppm = c.f.ppm;
+    checkInt(ppm, `${c.where}.ppm`, { min: -MAX_DRIFT_PPM });
+    if ((ppm as number) > MAX_DRIFT_PPM) {
+      throw new TypeError(
+        `${c.where}.ppm must be at most ${String(MAX_DRIFT_PPM)}, got ${String(ppm)}`,
+      );
     }
-    case 'reset': {
-      const pair = f.reset;
-      if (!Array.isArray(pair) || pair.length !== 2) {
-        throw new TypeError(`${where}.reset must be two nodes, got ${describe(pair)}`);
-      }
-      const a = anyone(pair[0], 'reset[0]');
-      const b = anyone(pair[1], 'reset[1]');
-      if (a === b) throw new TypeError(`${where}.reset must name two different nodes`);
-      return { at, reset: [a, b] };
-    }
-    case 'delay': {
-      const node = anyone(f.delay, 'delay');
-      const latencyMs = checkRange(f.latencyMs, `${where}.latencyMs`);
-      return { at, delay: node, ...peer(node), latencyMs, ms: ms('ms') };
-    }
-    case 'reorder': {
-      const node = anyone(f.reorder, 'reorder');
-      const windowMs = ms('windowMs');
-      if (f.within !== undefined && f.within !== true) {
-        throw new TypeError(`${where}.within must be true or absent, got ${describe(f.within)}`);
-      }
-      if (f.within === true) chaos('reordering within a connection');
-      return {
-        at,
-        reorder: node,
-        ...peer(node),
-        windowMs,
-        ...(f.within === true ? { within: true as const } : {}),
-        ms: ms('ms'),
-      };
-    }
-    case 'lose':
-    case 'duplicate': {
-      chaos(name);
-      const node = anyone(f[name], name);
-      const rate = checkRate(f.rate, `${where}.rate`);
-      const p = peer(node);
-      return name === 'lose'
-        ? { at, lose: node, ...p, rate, ms: ms('ms') }
-        : { at, duplicate: node, ...p, rate, ms: ms('ms') };
-    }
-    case 'disk': {
-      const disk = f.disk;
-      if (typeof disk !== 'string' || !DISKS.has(disk)) {
-        throw new TypeError(
-          `${where}.disk must be "slow", "hang", "error" or "lostReplies", got ${describe(disk)}`,
-        );
-      }
-      const node = f.node === undefined ? {} : { node: anyone(f.node, 'node') };
-      const allowed = new Set(['at', 'disk', 'node', 'ms']);
-      if (disk === 'slow') allowed.add('latencyMs');
-      if (disk === 'error' || disk === 'lostReplies') allowed.add('rate');
-      checkKeys(f, allowed, where);
-      if (disk === 'slow') {
-        return {
-          at,
-          disk,
-          ...node,
-          latencyMs: checkRange(f.latencyMs, `${where}.latencyMs`),
-          ms: ms('ms'),
-        };
-      }
-      if (disk === 'hang') return { at, disk, ...node, ms: ms('ms') };
-      return {
-        at,
-        disk: disk as 'error' | 'lostReplies',
-        ...node,
-        rate: checkRate(f.rate, `${where}.rate`),
-        ms: ms('ms'),
-      };
-    }
-    case 'cut':
-      return { at, cut: anyone(f.cut, 'cut'), ms: ms('ms') };
-    case 'jump':
-      checkInt(f.jump, `${where}.jump`);
-      return { at, jump: f.jump as number };
-    default: {
-      // drift, the last of SHAPES' keys.
-      const ppm = f.ppm;
-      checkInt(ppm, `${where}.ppm`, { min: -MAX_DRIFT_PPM });
-      if ((ppm as number) > MAX_DRIFT_PPM) {
-        throw new TypeError(
-          `${where}.ppm must be at most ${String(MAX_DRIFT_PPM)}, got ${String(ppm)}`,
-        );
-      }
-      return { at, drift: host(f.drift, 'drift'), ppm: ppm as number, ms: ms('ms') };
-    }
+    return { at: c.at, drift: host(c, 'drift'), ppm: ppm as number, ms: msOf(c, 'ms') };
+  },
+};
+
+// The host a fault's `key` names.
+function host(c: FaultCheck, key: string): string {
+  return oneOf(c.f[key], c.world.hosts, `${c.where}.${key}`, 'a host');
+}
+
+// A node of the scenario, host or client, that `value`, at `what` in the fault, names.
+function anyone(c: FaultCheck, value: unknown, what: string): string {
+  return oneOf(value, c.everyone, `${c.where}.${what}`, 'a node');
+}
+
+// A fault's `key`, a positive integer of ms.
+function msOf(c: FaultCheck, key: string): number {
+  checkInt(c.f[key], `${c.where}.${key}`);
+  return c.f[key] as number;
+}
+
+// A link fault's `peer`, if it names one: another node than the fault's own.
+function peerOf(c: FaultCheck, node: string): { peer?: string } {
+  if (c.f.peer === undefined) return {};
+  const p = anyone(c, c.f.peer, 'peer');
+  if (p === node) throw new TypeError(`${c.where}.peer must be another node than ${node}`);
+  return { peer: p };
+}
+
+function needsChaos(c: FaultCheck, what: string): void {
+  if (c.world.mode !== 'chaos') {
+    throw new TypeError(`${c.where}: ${what} needs the network in chaos mode`);
   }
+}
+
+function checkPartition(c: FaultCheck): PartitionFault {
+  const sides = c.f.partition;
+  if (!Array.isArray(sides) || sides.length !== 2) {
+    throw new TypeError(`${c.where}.partition must be two lists of nodes, got ${describe(sides)}`);
+  }
+  const [a, b] = (sides as unknown[]).map((side, s) => checkSide(c, side, s)) as [
+    string[],
+    string[],
+  ];
+  const shared = a.find((n) => b.includes(n));
+  if (shared !== undefined || new Set(a).size < a.length || new Set(b).size < b.length) {
+    throw new TypeError(`${c.where}.partition names ${shared ?? 'a node'} more than once`);
+  }
+  if (c.f.oneWay !== undefined && c.f.oneWay !== true) {
+    throw new TypeError(`${c.where}.oneWay must be true or absent, got ${describe(c.f.oneWay)}`);
+  }
+  return {
+    at: c.at,
+    partition: [a, b],
+    ...(c.f.oneWay === true ? { oneWay: true as const } : {}),
+    ms: msOf(c, 'ms'),
+  };
+}
+
+// One side of a partition, the `s`th: a non-empty list of nodes.
+function checkSide(c: FaultCheck, side: unknown, s: number): string[] {
+  if (!Array.isArray(side) || side.length === 0) {
+    throw new TypeError(`${c.where}.partition[${String(s)}] must be a non-empty list of nodes`);
+  }
+  return (side as unknown[]).map((n, j) => anyone(c, n, `partition[${String(s)}][${String(j)}]`));
+}
+
+function checkReset(c: FaultCheck): ResetFault {
+  const pair = c.f.reset;
+  if (!Array.isArray(pair) || pair.length !== 2) {
+    throw new TypeError(`${c.where}.reset must be two nodes, got ${describe(pair)}`);
+  }
+  const a = anyone(c, pair[0], 'reset[0]');
+  const b = anyone(c, pair[1], 'reset[1]');
+  if (a === b) throw new TypeError(`${c.where}.reset must name two different nodes`);
+  return { at: c.at, reset: [a, b] };
+}
+
+function checkReorder(c: FaultCheck): ReorderFault {
+  const node = anyone(c, c.f.reorder, 'reorder');
+  const windowMs = msOf(c, 'windowMs');
+  if (c.f.within !== undefined && c.f.within !== true) {
+    throw new TypeError(`${c.where}.within must be true or absent, got ${describe(c.f.within)}`);
+  }
+  if (c.f.within === true) needsChaos(c, 'reordering within a connection');
+  return {
+    at: c.at,
+    reorder: node,
+    ...peerOf(c, node),
+    windowMs,
+    ...(c.f.within === true ? { within: true as const } : {}),
+    ms: msOf(c, 'ms'),
+  };
+}
+
+// What a lose or duplicate fault shares: chaos mode, a node, a rate and maybe a peer.
+function checkLossy(
+  c: FaultCheck,
+  name: 'lose' | 'duplicate',
+): { node: string; rate: number; peer: { peer?: string } } {
+  needsChaos(c, name);
+  const node = anyone(c, c.f[name], name);
+  const rate = checkRate(c.f.rate, `${c.where}.rate`);
+  return { node, rate, peer: peerOf(c, node) };
+}
+
+function checkDisk(c: FaultCheck): DiskFault {
+  const disk = c.f.disk;
+  if (typeof disk !== 'string' || !DISKS.has(disk)) {
+    throw new TypeError(
+      `${c.where}.disk must be "slow", "hang", "error" or "lostReplies", got ${describe(disk)}`,
+    );
+  }
+  const node = c.f.node === undefined ? {} : { node: anyone(c, c.f.node, 'node') };
+  const allowed = new Set(['at', 'disk', 'node', 'ms']);
+  if (disk === 'slow') allowed.add('latencyMs');
+  if (disk === 'error' || disk === 'lostReplies') allowed.add('rate');
+  checkKeys(c.f, allowed, c.where);
+  if (disk === 'slow') {
+    return {
+      at: c.at,
+      disk,
+      ...node,
+      latencyMs: checkRange(c.f.latencyMs, `${c.where}.latencyMs`),
+      ms: msOf(c, 'ms'),
+    };
+  }
+  if (disk === 'hang') return { at: c.at, disk, ...node, ms: msOf(c, 'ms') };
+  return {
+    at: c.at,
+    disk: disk as 'error' | 'lostReplies',
+    ...node,
+    rate: checkRate(c.f.rate, `${c.where}.rate`),
+    ms: msOf(c, 'ms'),
+  };
 }
 
 function oneOf(value: unknown, names: readonly string[], what: string, kind: string): string {
@@ -630,6 +689,17 @@ function oneOf(value: unknown, names: readonly string[], what: string, kind: str
 interface HostState {
   busyUntil: number;
   joined: boolean;
+}
+
+// What drawing one fault, at `t`, needs. Every draw comes from `random`, the plan stream, in an
+// order that must never change: a seed's plan is what each draw gave, in turn.
+interface Drawing {
+  readonly random: () => number;
+  readonly t: number;
+  readonly world: PlanWorld;
+  readonly hosts: Map<string, HostState>;
+  /** A fault's length: drawn from the scenario's range, and cut to end by the quiet tail. */
+  readonly lasting: () => number;
 }
 
 /**
@@ -648,145 +718,180 @@ export function drawPlan(random: () => number, world: PlanWorld, faults: Checked
   const ends: number[] = [];
   let t = 0;
   for (;;) {
-    t += draw(random, [1, Math.max(1, Math.round(2 * meanGap))]);
-    for (;;) {
-      const still = ends.filter((end) => end > t);
-      ends.length = 0;
-      ends.push(...still);
-      if (ends.length < faults.concurrent) break;
-      t = Math.min(...ends);
-    }
+    t = whenRoom(ends, t + draw(random, [1, Math.max(1, Math.round(2 * meanGap))]), faults);
     if (t >= world.quietFrom) return plan;
     const room = world.quietFrom - t;
     const lasting = (): number => Math.min(room, draw(random, faults.lasting));
     const kind = pick(random, faults.kinds);
-    const joined = [...hosts].filter(([, s]) => s.joined).map(([h]) => h);
-    const free = joined.filter((h) => (hosts.get(h)?.busyUntil ?? 0) <= t);
-    // A node fault needs a free host, and must leave another one free.
-    const target = (): string | undefined => (free.length < 2 ? undefined : pick(random, free));
-    const reach = (): string[] => [...joined, ...world.clients];
-    let fault: Fault | undefined;
-    switch (kind) {
-      case 'kill':
-      case 'pause':
-      case 'leave':
-      case 'drift':
-      case 'cut': {
-        const node = target();
-        if (node === undefined) break;
-        const ms = lasting();
-        if (kind === 'kill') fault = { at: t, kill: node, restartAfterMs: ms };
-        else if (kind === 'pause') fault = { at: t, pause: node, ms };
-        else if (kind === 'leave') fault = { at: t, leave: node, rejoinAfterMs: ms };
-        else if (kind === 'cut') fault = { at: t, cut: node, ms };
-        else {
-          const size = draw(random, [1_000, 20_000]);
-          fault = { at: t, drift: node, ppm: random() < 0.5 ? -size : size, ms };
-        }
-        const state = hosts.get(node);
-        if (state !== undefined) state.busyUntil = t + ms;
-        break;
-      }
-      case 'join': {
-        const spare = [...hosts].find(([, s]) => !s.joined)?.[0];
-        if (spare === undefined) break;
-        fault = { at: t, join: spare };
-        const state = hosts.get(spare);
-        if (state !== undefined) state.joined = true;
-        break;
-      }
-      case 'partition': {
-        const nodes = reach();
-        let a: string[];
-        if (random() < 0.5) a = [pick(random, nodes)];
-        else a = nodes.filter(() => random() < 0.5);
-        const b = nodes.filter((n) => !a.includes(n));
-        if (a.length === 0 || b.length === 0) break;
-        const oneWay = random() < 0.25;
-        fault = {
-          at: t,
-          partition: [a, b],
-          ...(oneWay ? { oneWay: true as const } : {}),
-          ms: lasting(),
-        };
-        break;
-      }
-      case 'reset': {
-        const nodes = reach();
-        const a = pick(random, nodes);
-        const others = nodes.filter((n) => n !== a);
-        if (others.length === 0) break;
-        fault = { at: t, reset: [a, pick(random, others)] };
-        break;
-      }
-      case 'delay':
-      case 'reorder':
-      case 'lose':
-      case 'duplicate': {
-        const nodes = reach();
-        const node = pick(random, nodes);
-        const others = nodes.filter((n) => n !== node);
-        const peer = others.length > 0 && random() < 0.5 ? { peer: pick(random, others) } : {};
-        if (kind === 'delay') {
-          const lo = draw(random, [10, 100]);
-          fault = {
-            at: t,
-            delay: node,
-            ...peer,
-            latencyMs: [lo, lo + draw(random, [0, 400])],
-            ms: lasting(),
-          };
-        } else if (kind === 'reorder') {
-          const windowMs = draw(random, [5, 100]);
-          const within = world.mode === 'chaos' && random() < 0.5;
-          fault = {
-            at: t,
-            reorder: node,
-            ...peer,
-            windowMs,
-            ...(within ? { within: true as const } : {}),
-            ms: lasting(),
-          };
-        } else {
-          const rate = rateIn(random, 0.05, 0.5);
-          fault =
-            kind === 'lose'
-              ? { at: t, lose: node, ...peer, rate, ms: lasting() }
-              : { at: t, duplicate: node, ...peer, rate, ms: lasting() };
-        }
-        break;
-      }
-      case 'slow':
-      case 'hang':
-      case 'error':
-      case 'lostReplies': {
-        const nodes = reach();
-        const node = random() < 0.5 ? { node: pick(random, nodes) } : {};
-        if (kind === 'slow') {
-          const lo = draw(random, [50, 500]);
-          fault = {
-            at: t,
-            disk: 'slow',
-            ...node,
-            latencyMs: [lo, lo + draw(random, [0, 2_000])],
-            ms: lasting(),
-          };
-        } else if (kind === 'hang') {
-          fault = { at: t, disk: 'hang', ...node, ms: lasting() };
-        } else {
-          const rate = kind === 'error' ? rateIn(random, 0.1, 1) : rateIn(random, 0.05, 0.5);
-          fault = { at: t, disk: kind, ...node, rate, ms: lasting() };
-        }
-        break;
-      }
-      case 'jump':
-        fault = { at: t, jump: draw(random, [Math.min(100, world.maxJumpMs), world.maxJumpMs]) };
-        break;
-    }
+    const fault = DRAWERS[kind]({ random, t, world, hosts, lasting });
     if (fault === undefined) continue;
     plan.push(fault);
     const end = endOf(fault);
     if (end > t) ends.push(end);
+  }
+}
+
+// The first time from `from` on when fewer than `concurrent` faults are under way. `ends` holds
+// when each fault drawn so far ends, and loses those that have.
+function whenRoom(ends: number[], from: number, faults: CheckedFaults): number {
+  let t = from;
+  for (;;) {
+    const still = ends.filter((end) => end > t);
+    ends.length = 0;
+    ends.push(...still);
+    if (ends.length < faults.concurrent) return t;
+    t = Math.min(...ends);
+  }
+}
+
+// Each kind's drawing. One returns undefined when the kind has nowhere to land at `t`, such as a
+// node fault with no host to spare.
+const DRAWERS: Readonly<Record<FaultKind, (d: Drawing) => Fault | undefined>> = {
+  kill: (d) => drawNodeFault(d, 'kill'),
+  pause: (d) => drawNodeFault(d, 'pause'),
+  leave: (d) => drawNodeFault(d, 'leave'),
+  drift: (d) => drawNodeFault(d, 'drift'),
+  cut: (d) => drawNodeFault(d, 'cut'),
+  join: drawJoin,
+  partition: drawPartition,
+  reset: drawReset,
+  delay: (d) => drawLinkFault(d, 'delay'),
+  reorder: (d) => drawLinkFault(d, 'reorder'),
+  lose: (d) => drawLinkFault(d, 'lose'),
+  duplicate: (d) => drawLinkFault(d, 'duplicate'),
+  slow: (d) => drawDiskFault(d, 'slow'),
+  hang: (d) => drawDiskFault(d, 'hang'),
+  error: (d) => drawDiskFault(d, 'error'),
+  lostReplies: (d) => drawDiskFault(d, 'lostReplies'),
+  jump: (d) => ({
+    at: d.t,
+    jump: draw(d.random, [Math.min(100, d.world.maxJumpMs), d.world.maxJumpMs]),
+  }),
+};
+
+function joined(d: Drawing): string[] {
+  return [...d.hosts].filter(([, s]) => s.joined).map(([h]) => h);
+}
+
+// Every node a network or disk fault can name: the hosts that have joined, and the clients.
+function reach(d: Drawing): string[] {
+  return [...joined(d), ...d.world.clients];
+}
+
+// A fault on one host: one that's free of node faults, as long as another stays free.
+function drawNodeFault(
+  d: Drawing,
+  kind: 'kill' | 'pause' | 'leave' | 'drift' | 'cut',
+): Fault | undefined {
+  const free = joined(d).filter((h) => (d.hosts.get(h)?.busyUntil ?? 0) <= d.t);
+  if (free.length < 2) return undefined;
+  const node = pick(d.random, free);
+  const ms = d.lasting();
+  const state = d.hosts.get(node);
+  if (state !== undefined) state.busyUntil = d.t + ms;
+  switch (kind) {
+    case 'kill':
+      return { at: d.t, kill: node, restartAfterMs: ms };
+    case 'pause':
+      return { at: d.t, pause: node, ms };
+    case 'leave':
+      return { at: d.t, leave: node, rejoinAfterMs: ms };
+    case 'cut':
+      return { at: d.t, cut: node, ms };
+    case 'drift': {
+      const size = draw(d.random, [1_000, 20_000]);
+      return { at: d.t, drift: node, ppm: d.random() < 0.5 ? -size : size, ms };
+    }
+  }
+}
+
+function drawJoin(d: Drawing): JoinFault | undefined {
+  const spare = [...d.hosts].find(([, s]) => !s.joined);
+  if (spare === undefined) return undefined;
+  spare[1].joined = true;
+  return { at: d.t, join: spare[0] };
+}
+
+function drawPartition(d: Drawing): PartitionFault | undefined {
+  const nodes = reach(d);
+  const a = d.random() < 0.5 ? [pick(d.random, nodes)] : nodes.filter(() => d.random() < 0.5);
+  const b = nodes.filter((n) => !a.includes(n));
+  if (a.length === 0 || b.length === 0) return undefined;
+  const oneWay = d.random() < 0.25;
+  return {
+    at: d.t,
+    partition: [a, b],
+    ...(oneWay ? { oneWay: true as const } : {}),
+    ms: d.lasting(),
+  };
+}
+
+function drawReset(d: Drawing): ResetFault | undefined {
+  const nodes = reach(d);
+  const a = pick(d.random, nodes);
+  const others = nodes.filter((n) => n !== a);
+  if (others.length === 0) return undefined;
+  return { at: d.t, reset: [a, pick(d.random, others)] };
+}
+
+// A fault on a node's links, or, half the time when there's another node, on its link to a peer.
+function drawLinkFault(d: Drawing, kind: 'delay' | 'reorder' | 'lose' | 'duplicate'): Fault {
+  const nodes = reach(d);
+  const node = pick(d.random, nodes);
+  const others = nodes.filter((n) => n !== node);
+  const peer = others.length > 0 && d.random() < 0.5 ? { peer: pick(d.random, others) } : {};
+  switch (kind) {
+    case 'delay': {
+      const lo = draw(d.random, [10, 100]);
+      const latencyMs: [number, number] = [lo, lo + draw(d.random, [0, 400])];
+      return { at: d.t, delay: node, ...peer, latencyMs, ms: d.lasting() };
+    }
+    case 'reorder': {
+      const windowMs = draw(d.random, [5, 100]);
+      const within = d.world.mode === 'chaos' && d.random() < 0.5;
+      return {
+        at: d.t,
+        reorder: node,
+        ...peer,
+        windowMs,
+        ...(within ? { within: true as const } : {}),
+        ms: d.lasting(),
+      };
+    }
+    case 'lose':
+      return { at: d.t, lose: node, ...peer, rate: rateIn(d.random, 0.05, 0.5), ms: d.lasting() };
+    case 'duplicate':
+      return {
+        at: d.t,
+        duplicate: node,
+        ...peer,
+        rate: rateIn(d.random, 0.05, 0.5),
+        ms: d.lasting(),
+      };
+  }
+}
+
+// A fault at the database, for every node, or half the time for one.
+function drawDiskFault(d: Drawing, kind: 'slow' | 'hang' | 'error' | 'lostReplies'): DiskFault {
+  const node = d.random() < 0.5 ? { node: pick(d.random, reach(d)) } : {};
+  switch (kind) {
+    case 'slow': {
+      const lo = draw(d.random, [50, 500]);
+      const latencyMs: [number, number] = [lo, lo + draw(d.random, [0, 2_000])];
+      return { at: d.t, disk: 'slow', ...node, latencyMs, ms: d.lasting() };
+    }
+    case 'hang':
+      return { at: d.t, disk: 'hang', ...node, ms: d.lasting() };
+    case 'error':
+      return { at: d.t, disk: 'error', ...node, rate: rateIn(d.random, 0.1, 1), ms: d.lasting() };
+    case 'lostReplies':
+      return {
+        at: d.t,
+        disk: 'lostReplies',
+        ...node,
+        rate: rateIn(d.random, 0.05, 0.5),
+        ms: d.lasting(),
+      };
   }
 }
 

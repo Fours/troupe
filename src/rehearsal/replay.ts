@@ -54,6 +54,13 @@ export function encodeReplay(line: ReplayLine): string {
  * @throws TypeError for anything that isn't a replay line.
  */
 export function decodeReplay(text: unknown): ReplayLine {
+  // Checked in the order a line holds its keys, so a line with two bad ones names the first.
+  const r = parseLine(text);
+  return { ...checkRequired(r), ...checkOptional(r) };
+}
+
+// The object a line decodes to, with no key a line can't have.
+function parseLine(text: unknown): Record<string, unknown> {
   if (typeof text !== 'string' || !/^[A-Za-z0-9_-]+$/.test(text)) {
     throw new TypeError(`replay: not a replay line, got ${describe(text)}`);
   }
@@ -70,6 +77,10 @@ export function decodeReplay(text: unknown): ReplayLine {
   for (const key of Object.keys(r)) {
     if (!KEYS.has(key)) throw new TypeError(`replay: unknown key ${key} in the line`);
   }
+  return r;
+}
+
+function checkRequired(r: Record<string, unknown>): Pick<ReplayLine, 'seed' | 'mode' | 'plan'> {
   if (typeof r.seed !== 'number' || !Number.isSafeInteger(r.seed)) {
     throw new TypeError(`replay: the line's seed must be a safe integer, got ${describe(r.seed)}`);
   }
@@ -81,41 +92,42 @@ export function decodeReplay(text: unknown): ReplayLine {
   if (!Array.isArray(r.plan)) {
     throw new TypeError(`replay: the line's plan must be a list, got ${describe(r.plan)}`);
   }
-  if (
-    r.untilMs !== undefined &&
-    (typeof r.untilMs !== 'number' || !Number.isSafeInteger(r.untilMs))
-  ) {
-    throw new TypeError(
-      `replay: the line's untilMs must be an integer, got ${describe(r.untilMs)}`,
-    );
+  return { seed: r.seed, mode: r.mode, plan: r.plan as FaultPlan };
+}
+
+function checkOptional(
+  r: Record<string, unknown>,
+): Pick<ReplayLine, 'untilMs' | 'plant' | 'violation' | 'version'> {
+  const { untilMs, plant, version } = r;
+  if (untilMs !== undefined && (typeof untilMs !== 'number' || !Number.isSafeInteger(untilMs))) {
+    throw new TypeError(`replay: the line's untilMs must be an integer, got ${describe(untilMs)}`);
   }
-  if (r.plant !== undefined && typeof r.plant !== 'string') {
-    throw new TypeError(`replay: the line's plant must be a name, got ${describe(r.plant)}`);
+  if (plant !== undefined && typeof plant !== 'string') {
+    throw new TypeError(`replay: the line's plant must be a name, got ${describe(plant)}`);
   }
-  const v = r.violation as { invariant?: unknown; message?: unknown } | undefined | null;
+  const violation = checkViolation(r.violation);
+  if (version !== undefined && typeof version !== 'string') {
+    throw new TypeError(`replay: the line's version must be a string, got ${describe(version)}`);
+  }
+  return {
+    ...(untilMs === undefined ? {} : { untilMs }),
+    ...(plant === undefined ? {} : { plant: plant as Plant }),
+    ...(violation === undefined ? {} : { violation }),
+    ...(version === undefined ? {} : { version }),
+  };
+}
+
+function checkViolation(v: unknown): ReplayLine['violation'] {
+  if (v === undefined) return undefined;
   if (
-    v !== undefined &&
-    (typeof v !== 'object' ||
-      v === null ||
-      typeof v.invariant !== 'string' ||
-      typeof v.message !== 'string')
+    typeof v !== 'object' ||
+    v === null ||
+    !('invariant' in v && typeof v.invariant === 'string') ||
+    !('message' in v && typeof v.message === 'string')
   ) {
     throw new TypeError("replay: the line's violation must have an invariant and a message");
   }
-  if (r.version !== undefined && typeof r.version !== 'string') {
-    throw new TypeError(`replay: the line's version must be a string, got ${describe(r.version)}`);
-  }
-  return {
-    seed: r.seed,
-    mode: r.mode,
-    plan: r.plan as FaultPlan,
-    ...(r.untilMs === undefined ? {} : { untilMs: r.untilMs }),
-    ...(r.plant === undefined ? {} : { plant: r.plant as Plant }),
-    ...(v === undefined
-      ? {}
-      : { violation: { invariant: v.invariant as string, message: v.message as string } }),
-    ...(r.version === undefined ? {} : { version: r.version }),
-  };
+  return { invariant: v.invariant, message: v.message };
 }
 
 // Base64url with no padding, over a string whose characters are all below 256.

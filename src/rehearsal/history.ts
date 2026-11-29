@@ -261,6 +261,11 @@ export function toJson(value: unknown, self: string, depth = 0): JsonValue {
   if (typeof value === 'number') return Number.isFinite(value) ? value : String(value);
   if (typeof value === 'undefined') return null;
   if (typeof value !== 'object') return `<${typeof value}>`;
+  return objectToJson(value, self, depth);
+}
+
+// An object as JSON, for toJson: a ref, an error, a list, or its own fields.
+function objectToJson(value: object, self: string, depth: number): JsonValue {
   if (depth >= MAX_DEPTH) return '<deep>';
   if (isRef(value)) return `ref ${refPlace(value.path, self)}`;
   if (value instanceof Error) return { error: value.name, message: value.message };

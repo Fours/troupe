@@ -183,25 +183,29 @@ type Checked = Required<Omit<ClusterOptions, 'shards'>> & {
 
 function checkOptions(opts: ClusterOptions): Checked {
   checkKeys(opts, OPTIONS, 'joinCluster');
-  const {
-    name,
-    transport,
-    seeds,
-    heartbeatMs = 1_000,
-    unreachableAfterMs = 5_000,
-    downAfterMs = 10_000,
-    seedTimeoutMs = 5_000,
-    bufferSize = 10_000,
-    maxFrameBytes = 1_048_576,
-    shards,
-    leases,
-  } = opts;
+  const { name, transport, seeds, shards, leases } = opts;
   if (typeof name !== 'string' || !CLUSTER_NAME.test(name)) {
     throw new TypeError(
       `joinCluster: name must be lower-case letters, digits and "-", got ${describe(name)}`,
     );
   }
   if (!isTransport(transport)) throw new TypeError('joinCluster: transport must be a Transport');
+  const checkedSeeds = checkSeeds(seeds);
+  const timings = checkTimings(opts);
+  if (shards !== undefined && !isShardStore(shards)) {
+    throw new TypeError('joinCluster: shards must be a ShardStore');
+  }
+  return {
+    name,
+    transport,
+    seeds: checkedSeeds,
+    ...timings,
+    shards,
+    leases: checkLeases(leases),
+  };
+}
+
+function checkSeeds(seeds: unknown): readonly string[] {
   if (!Array.isArray(seeds) || seeds.length === 0) {
     throw new TypeError('joinCluster: seeds must be a non-empty array of addresses');
   }
@@ -215,6 +219,29 @@ function checkOptions(opts: ClusterOptions): Checked {
     if (seen.has(seed)) throw new TypeError(`joinCluster: seed "${seed}" is listed twice`);
     seen.add(seed);
   }
+  return Object.freeze([...(seeds as readonly string[])]);
+}
+
+// The timings and sizes, with their defaults.
+function checkTimings(
+  opts: ClusterOptions,
+): Pick<
+  Checked,
+  | 'heartbeatMs'
+  | 'unreachableAfterMs'
+  | 'downAfterMs'
+  | 'seedTimeoutMs'
+  | 'bufferSize'
+  | 'maxFrameBytes'
+> {
+  const {
+    heartbeatMs = 1_000,
+    unreachableAfterMs = 5_000,
+    downAfterMs = 10_000,
+    seedTimeoutMs = 5_000,
+    bufferSize = 10_000,
+    maxFrameBytes = 1_048_576,
+  } = opts;
   checkInt(heartbeatMs, 'joinCluster: heartbeatMs');
   checkInt(unreachableAfterMs, 'joinCluster: unreachableAfterMs');
   if (unreachableAfterMs <= heartbeatMs) {
@@ -226,22 +253,7 @@ function checkOptions(opts: ClusterOptions): Checked {
   checkInt(seedTimeoutMs, 'joinCluster: seedTimeoutMs', { min: 0 });
   checkInt(bufferSize, 'joinCluster: bufferSize', { min: 0 });
   checkInt(maxFrameBytes, 'joinCluster: maxFrameBytes');
-  if (shards !== undefined && !isShardStore(shards)) {
-    throw new TypeError('joinCluster: shards must be a ShardStore');
-  }
-  return {
-    name,
-    transport,
-    seeds: Object.freeze([...(seeds as readonly string[])]),
-    heartbeatMs,
-    unreachableAfterMs,
-    downAfterMs,
-    seedTimeoutMs,
-    bufferSize,
-    maxFrameBytes,
-    shards,
-    leases: checkLeases(leases),
-  };
+  return { heartbeatMs, unreachableAfterMs, downAfterMs, seedTimeoutMs, bufferSize, maxFrameBytes };
 }
 
 /** Where this node is in its own life in the cluster. */

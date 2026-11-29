@@ -550,21 +550,9 @@ class Net {
     const source = side === 'a' ? link.a : link.b;
     const dest = side === 'a' ? link.b : link.a;
     switch (packet.kind) {
-      case 'open': {
-        const local = link.a;
-        if (local.closed) return;
-        const target = this.hosts.get(link.target);
-        if (target?.onConnection === undefined) {
-          local.drop(new Error(`nothing listens at ${link.target}`));
-          return;
-        }
-        const remote = new End(this, target, link, 'b');
-        target.ends.add(remote);
-        link.b = remote;
-        link.ba.lastArrival = this.scheduler.now();
-        target.onConnection(remote);
+      case 'open':
+        this.#open(link);
         return;
-      }
       case 'frame':
         // Lost if its node was killed since, or the other end has closed, or never opened.
         if (source?.vanished !== false || dest === undefined || dest.closed) return;
@@ -579,6 +567,22 @@ class Net {
         dest?.finish({ error: new Error(`the connection to ${from} was reset`) });
       }
     }
+  }
+
+  // A connection's opening arrives: its target accepts it, unless nothing listens there.
+  #open(link: Link): void {
+    const local = link.a;
+    if (local.closed) return;
+    const target = this.hosts.get(link.target);
+    if (target?.onConnection === undefined) {
+      local.drop(new Error(`nothing listens at ${link.target}`));
+      return;
+    }
+    const remote = new End(this, target, link, 'b');
+    target.ends.add(remote);
+    link.b = remote;
+    link.ba.lastArrival = this.scheduler.now();
+    target.onConnection(remote);
   }
 }
 

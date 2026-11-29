@@ -54,4 +54,31 @@ describe('lint config', () => {
   it("applies the rules of hooks to the demo's React code", async () => {
     expect(await severity('demo/src/App.tsx', 'react-hooks/rules-of-hooks')).toBe(2);
   });
+
+  it('holds every function in src/ to a complexity of 15, and nothing outside it', async () => {
+    for (const file of [...anywhere, 'src/node/sqlite/sqlite.ts', 'src/rehearsal/plan.ts']) {
+      const config = (await eslint.calculateConfigForFile(file)) as {
+        rules?: Record<string, unknown>;
+      };
+      expect(config.rules?.complexity, file).toEqual([2, 15]);
+    }
+    expect(await severity('demo/src/main.tsx', 'complexity')).toBe(0);
+  });
+
+  it('fails a function in src/ with 16 paths through it, and passes one with 15', async () => {
+    // A function with `ifs` ifs has ifs + 1 paths through it.
+    const fn = (ifs: number): string =>
+      `export function f(n: number): number {\n${Array.from(
+        { length: ifs },
+        (_, i) => `  if (n === ${String(i)}) return ${String(i)};\n`,
+      ).join('')}  return -1;\n}\n`;
+    const lint = async (code: string): Promise<string[]> => {
+      const [result] = await eslint.lintText(code, { filePath: 'src/rehearsal/plan.ts' });
+      return (result?.messages ?? []).map((m) => `${String(m.ruleId)}: ${m.message}`);
+    };
+    expect(await lint(fn(14))).toEqual([]);
+    expect(await lint(fn(15))).toEqual([
+      "complexity: Function 'f' has a complexity of 16. Maximum allowed is 15.",
+    ]);
+  });
 });

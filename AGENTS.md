@@ -287,6 +287,7 @@ docs/               roadmap, milestone specs, decision records, and api/, the AP
 - Strict TypeScript: no `any`, and no non-null `!` unless a comment explains why.
 - Integer milliseconds everywhere.
 - Keep functions small and pure where possible. I/O and scheduling belong at the edges.
+- No function in `src/` has a complexity over 15, which lint enforces. Split one that grows past it into named steps, or for a list of independent checks into a table or groups. Don't add an exception.
 - Write comments that explain why, not what.
 - Every public export has a TSDoc comment.
 

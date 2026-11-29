@@ -627,7 +627,12 @@ function checkEvents(events: unknown): void {
     );
   }
   checkInt(version, 'persistentActor: events.version');
-  const current = version as number;
+  checkUpcasters(upcasters, version as number);
+}
+
+// The upcasters events.version needs: a function for each version from 1 to the one before it,
+// and nothing else.
+function checkUpcasters(upcasters: unknown, current: number): void {
   if (upcasters === undefined) {
     if (current > 1) {
       throw new TypeError(

@@ -36,11 +36,24 @@ import {
   drawPlan,
   endOf,
   type CheckedFaults,
+  type CutFault,
+  type DelayFault,
+  type DiskFault,
+  type DriftFault,
+  type DuplicateFault,
   type Fault,
   type FaultOptions,
   type FaultPlan,
+  type JoinFault,
+  type JumpFault,
+  type KillFault,
   type LeaveFault,
+  type LoseFault,
+  type PartitionFault,
+  type PauseFault,
   type PlanWorld,
+  type ReorderFault,
+  type ResetFault,
 } from './plan.js';
 import { grantsHeldLeases } from './plants.js';
 import { checkRange, draw, type Range } from './ranges.js';
@@ -423,62 +436,17 @@ function checkNames(value: unknown, what: string, min: number): readonly string[
   return [...(value as string[])];
 }
 
+// Each group of options is checked in the order the options are listed, so options with two
+// mistakes always name the same one first.
 function checkOptions(opts: ScenarioOptions): Checked {
   checkKeys(opts, OPTIONS, 'scenario');
-  const nodes = checkNames(opts.nodes, 'nodes', 1);
-  const spares = checkNames(opts.spares, 'spares', 0);
-  const clients = checkNames(opts.clients, 'clients', 0);
-  const all = [...nodes, ...spares, ...clients];
-  const twice = all.find((name, i) => all.indexOf(name) !== i);
-  if (twice !== undefined) throw new TypeError(`scenario: ${twice} is named more than once`);
-  checkInt(opts.durationMs, 'scenario: durationMs');
-  const { durationMs } = opts;
-  const quietMs = opts.quietMs ?? Math.min(20_000, Math.floor(durationMs / 3));
-  checkInt(quietMs, 'scenario: quietMs', { min: 0 });
-  if (quietMs > durationMs) {
-    throw new TypeError(`scenario: quietMs must be at most durationMs, got ${String(quietMs)}`);
-  }
-  const cluster = opts.cluster ?? {};
-  checkKeys(cluster, CLUSTER_OPTIONS, 'scenario: cluster');
-  const { name: clusterName = 'rehearsal', leases: leaseOpts, ...timings } = cluster;
-  const leases = checkLeases(leaseOpts);
-  if (typeof opts.setup !== 'function') {
-    throw new TypeError(`scenario: setup must be a function, got ${describe(opts.setup)}`);
-  }
-  const workload: unknown = opts.workload;
-  if (workload !== undefined && typeof workload !== 'function') {
-    throw new TypeError(`scenario: workload must be a function, got ${describe(workload)}`);
-  }
-  const every = checkRange(opts.everyMs ?? [50, 250], 'scenario: everyMs');
-  if (every[0] < 1) throw new TypeError('scenario: everyMs must start at 1 ms or more');
-  const driftPpm = opts.driftPpm ?? 200;
-  checkInt(driftPpm, 'scenario: driftPpm', { min: 0 });
-  if (driftPpm > 100_000) {
-    throw new TypeError(`scenario: driftPpm must be at most 100,000, got ${String(driftPpm)}`);
-  }
-  const restartAfterMs = opts.restartAfterMs ?? 2_000;
-  checkInt(restartAfterMs, 'scenario: restartAfterMs');
-  const network = opts.network ?? {};
-  checkKeys(network, new Set(['latencyMs', 'resetAfterMs']), 'scenario: network');
-  const database = opts.database ?? {};
-  checkKeys(database, new Set(['latencyMs']), 'scenario: database');
+  const { nodes, spares, clients } = checkNodes(opts);
+  const { durationMs, quietMs } = checkDuration(opts);
+  const { clusterName, timings, leases } = checkCluster(opts.cluster ?? {});
+  checkFunctions(opts);
+  const load = checkLoad(opts);
   const faults = checkFaults(opts.faults, spares.length);
-  const invariants = opts.invariants ?? [];
-  if (!Array.isArray(invariants)) {
-    throw new TypeError(`scenario: invariants must be a list, got ${describe(invariants)}`);
-  }
-  for (const inv of invariants as unknown[]) {
-    const i = inv as Partial<Invariant> | null;
-    if (typeof i?.name !== 'string' || typeof i.check !== 'function') {
-      throw new TypeError('scenario: each invariant must have a name and a check function');
-    }
-    if (i.modes !== undefined && !i.modes.includes(faults.mode)) {
-      throw new TypeError(
-        `scenario: ${i.name} can't be checked with the network in ${faults.mode} mode, which ` +
-          'breaks the Transport contract it rests on (decision 0035)',
-      );
-    }
-  }
+  const invariants = checkInvariantList(opts.invariants ?? [], faults.mode);
   if (opts.stallAfterMs !== undefined) checkInt(opts.stallAfterMs, 'scenario: stallAfterMs');
   const quietFrom = durationMs - quietMs;
   return {
@@ -492,11 +460,7 @@ function checkOptions(opts: ScenarioOptions): Checked {
     leases,
     setup: opts.setup,
     workload: opts.workload,
-    every,
-    driftPpm,
-    restartAfterMs,
-    network,
-    database,
+    ...load,
     faults,
     invariants,
     stallAfterMs: opts.stallAfterMs,
@@ -510,6 +474,91 @@ function checkOptions(opts: ScenarioOptions): Checked {
     },
   };
 }
+
+function checkNodes(opts: ScenarioOptions): Pick<Checked, 'nodes' | 'spares' | 'clients'> {
+  const nodes = checkNames(opts.nodes, 'nodes', 1);
+  const spares = checkNames(opts.spares, 'spares', 0);
+  const clients = checkNames(opts.clients, 'clients', 0);
+  const all = [...nodes, ...spares, ...clients];
+  const twice = all.find((name, i) => all.indexOf(name) !== i);
+  if (twice !== undefined) throw new TypeError(`scenario: ${twice} is named more than once`);
+  return { nodes, spares, clients };
+}
+
+function checkDuration(opts: ScenarioOptions): { durationMs: number; quietMs: number } {
+  checkInt(opts.durationMs, 'scenario: durationMs');
+  const { durationMs } = opts;
+  const quietMs = opts.quietMs ?? Math.min(20_000, Math.floor(durationMs / 3));
+  checkInt(quietMs, 'scenario: quietMs', { min: 0 });
+  if (quietMs > durationMs) {
+    throw new TypeError(`scenario: quietMs must be at most durationMs, got ${String(quietMs)}`);
+  }
+  return { durationMs, quietMs };
+}
+
+function checkCluster(cluster: ScenarioCluster): {
+  clusterName: string;
+  timings: Checked['cluster'];
+  leases: Required<LeaseOptions>;
+} {
+  checkKeys(cluster, CLUSTER_OPTIONS, 'scenario: cluster');
+  const { name: clusterName = 'rehearsal', leases, ...timings } = cluster;
+  return { clusterName, timings, leases: checkLeases(leases) };
+}
+
+function checkFunctions(opts: ScenarioOptions): void {
+  if (typeof opts.setup !== 'function') {
+    throw new TypeError(`scenario: setup must be a function, got ${describe(opts.setup)}`);
+  }
+  const workload: unknown = opts.workload;
+  if (workload !== undefined && typeof workload !== 'function') {
+    throw new TypeError(`scenario: workload must be a function, got ${describe(workload)}`);
+  }
+}
+
+// How often the workload starts operations, the nodes' clocks, restarts, and the latencies of the
+// network and the database.
+function checkLoad(
+  opts: ScenarioOptions,
+): Pick<Checked, 'every' | 'driftPpm' | 'restartAfterMs' | 'network' | 'database'> {
+  const every = checkRange(opts.everyMs ?? [50, 250], 'scenario: everyMs');
+  if (every[0] < 1) throw new TypeError('scenario: everyMs must start at 1 ms or more');
+  const driftPpm = opts.driftPpm ?? 200;
+  checkInt(driftPpm, 'scenario: driftPpm', { min: 0 });
+  if (driftPpm > 100_000) {
+    throw new TypeError(`scenario: driftPpm must be at most 100,000, got ${String(driftPpm)}`);
+  }
+  const restartAfterMs = opts.restartAfterMs ?? 2_000;
+  checkInt(restartAfterMs, 'scenario: restartAfterMs');
+  const network = opts.network ?? {};
+  checkKeys(network, new Set(['latencyMs', 'resetAfterMs']), 'scenario: network');
+  const database = opts.database ?? {};
+  checkKeys(database, new Set(['latencyMs']), 'scenario: database');
+  return { every, driftPpm, restartAfterMs, network, database };
+}
+
+function checkInvariantList(invariants: unknown, mode: NetworkMode): readonly Invariant[] {
+  if (!Array.isArray(invariants)) {
+    throw new TypeError(`scenario: invariants must be a list, got ${describe(invariants)}`);
+  }
+  for (const inv of invariants as unknown[]) {
+    const i = inv as Partial<Invariant> | null;
+    if (typeof i?.name !== 'string' || typeof i.check !== 'function') {
+      throw new TypeError('scenario: each invariant must have a name and a check function');
+    }
+    if (i.modes !== undefined && !i.modes.includes(mode)) {
+      throw new TypeError(
+        `scenario: ${i.name} can't be checked with the network in ${mode} mode, which ` +
+          'breaks the Transport contract it rests on (decision 0035)',
+      );
+    }
+  }
+  return invariants as Invariant[];
+}
+
+// The faults the network carries out.
+type NetworkFault =
+  PartitionFault | ResetFault | DelayFault | ReorderFault | LoseFault | DuplicateFault;
 
 /** One incarnation of a node. */
 interface Incarnation {
@@ -800,16 +849,24 @@ class World {
 
   // Carries a fault out, and returns what ends it. Leaves have their own path.
   #apply(fault: Exclude<Fault, LeaveFault>): (() => void) | undefined {
-    const net = this.#network;
-    const db = this.#db;
-    const link = (node: string, peer: string | undefined): { node: string; peer?: string } =>
-      peer === undefined ? { node } : { node, peer };
+    if ('kill' in fault || 'pause' in fault || 'join' in fault || 'drift' in fault) {
+      return this.#applyToNode(fault);
+    }
+    if ('cut' in fault || 'jump' in fault || 'disk' in fault) return this.#applyToDatabase(fault);
+    return this.#applyToNetwork(fault);
+  }
+
+  #applyToNode(fault: KillFault | PauseFault | JoinFault | DriftFault): (() => void) | undefined {
     if ('kill' in fault) {
       const current = this.#get(fault.kill).current;
       if (current !== undefined) this.#end(current, 'killed');
       return () => {
         this.#start(fault.kill);
       };
+    }
+    if ('join' in fault) {
+      this.#start(fault.join);
+      return undefined;
     }
     if ('pause' in fault) {
       const current = this.#get(fault.pause).current;
@@ -819,18 +876,18 @@ class World {
         if (!current.ended) current.clock.resume();
       };
     }
-    if ('join' in fault) {
-      this.#start(fault.join);
-      return undefined;
-    }
-    if ('drift' in fault) {
-      const current = this.#get(fault.drift).current;
-      if (current === undefined) return undefined;
-      current.clock.setDrift(fault.ppm);
-      return () => {
-        if (!current.ended) current.clock.setDrift(current.driftPpm);
-      };
-    }
+    const current = this.#get(fault.drift).current;
+    if (current === undefined) return undefined;
+    current.clock.setDrift(fault.ppm);
+    return () => {
+      if (!current.ended) current.clock.setDrift(current.driftPpm);
+    };
+  }
+
+  #applyToNetwork(fault: NetworkFault): (() => void) | undefined {
+    const net = this.#network;
+    const link = (node: string, peer: string | undefined): { node: string; peer?: string } =>
+      peer === undefined ? { node } : { node, peer };
     if ('partition' in fault) {
       const [a, b] = fault.partition;
       return net.partition(a, b, fault.oneWay === true ? { oneWay: true } : {});
@@ -849,9 +906,11 @@ class World {
       });
     }
     if ('lose' in fault) return net.lose({ ...link(fault.lose, fault.peer), rate: fault.rate });
-    if ('duplicate' in fault) {
-      return net.duplicate({ ...link(fault.duplicate, fault.peer), rate: fault.rate });
-    }
+    return net.duplicate({ ...link(fault.duplicate, fault.peer), rate: fault.rate });
+  }
+
+  #applyToDatabase(fault: CutFault | JumpFault | DiskFault): (() => void) | undefined {
+    const db = this.#db;
     if ('cut' in fault) return db.cutOff(fault.cut);
     if ('jump' in fault) {
       db.jump(fault.jump);

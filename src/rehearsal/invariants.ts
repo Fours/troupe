@@ -325,43 +325,76 @@ function acknowledgedWritesKept(opts: AcknowledgedWritesOptions = {}): Invariant
     check(history) {
       const journal = history.find((e) => e.kind === 'journal');
       const events = journal?.kind === 'journal' ? journal.events : [];
-      const out: Violation[] = [];
-      const streams = new Map<string, number[]>();
-      for (const e of events)
-        streams.set(e.persistenceId, [...(streams.get(e.persistenceId) ?? []), e.seq]);
-      for (const [stream, seqs] of streams) {
-        const sorted = [...seqs].sort((a, b) => a - b);
-        const gap = sorted.findIndex((seq, i) => seq !== i + 1);
-        if (gap !== -1) {
-          out.push({
-            invariant: name,
-            message: `${stream}'s journal goes ${sorted.slice(Math.max(0, gap - 1), gap + 1).join(', ')}: event ${String(gap + 1)} isn't there`,
-            time: journal?.time ?? 0,
-            entity: stream,
-          });
-        }
-      }
-      if (kept === undefined) return out;
-      for (const op of operations(history)) {
-        if (!writes.includes(op.invoke.name) || op.complete?.outcome !== 'ok') continue;
-        if (!acknowledged(op.complete.reply ?? null)) continue;
-        const write = {
-          entity: op.invoke.entity,
-          messages: op.sends.map((m) => m.message),
-          reply: op.complete.reply ?? null,
-        };
-        if (kept(write, events)) continue;
-        out.push({
-          invariant: name,
-          message: `${entityKey(op)} acknowledged ${op.invoke.name} ${String(op.invoke.op)} from ${op.invoke.client} at ${ms(op.complete.time)}, and the journal doesn't have it`,
-          time: op.complete.time,
-          nodes: [op.invoke.client],
-          entity: entityKey(op),
-        });
-      }
-      return out;
+      const gaps = journalGaps(name, events, journal?.time ?? 0);
+      if (kept === undefined) return gaps;
+      return [...gaps, ...unkeptWrites(name, history, { writes, kept, acknowledged }, events)];
     },
   };
+}
+
+// Each journal stream that isn't numbered 1 to n, at the first event that isn't there.
+function journalGaps(name: string, events: readonly JournalEvent[], time: number): Violation[] {
+  const streams = new Map<string, number[]>();
+  for (const e of events) {
+    streams.set(e.persistenceId, [...(streams.get(e.persistenceId) ?? []), e.seq]);
+  }
+  const out: Violation[] = [];
+  for (const [stream, seqs] of streams) {
+    const sorted = [...seqs].sort((a, b) => a - b);
+    const gap = sorted.findIndex((seq, i) => seq !== i + 1);
+    if (gap === -1) continue;
+    out.push({
+      invariant: name,
+      message: `${stream}'s journal goes ${sorted.slice(Math.max(0, gap - 1), gap + 1).join(', ')}: event ${String(gap + 1)} isn't there`,
+      time,
+      entity: stream,
+    });
+  }
+  return out;
+}
+
+// Each write that completed ok, with a reply that acknowledged it, that `kept` can't find in the
+// journal.
+function unkeptWrites(
+  name: string,
+  history: History,
+  opts: {
+    readonly writes: readonly string[];
+    readonly kept: NonNullable<AcknowledgedWritesOptions['kept']>;
+    readonly acknowledged: (reply: JsonValue) => boolean;
+  },
+  events: readonly JournalEvent[],
+): Violation[] {
+  const out: Violation[] = [];
+  for (const { op, reply } of okReplies(operations(history), opts.writes)) {
+    if (!opts.acknowledged(reply)) continue;
+    const write = { entity: op.invoke.entity, messages: op.sends.map((m) => m.message), reply };
+    if (opts.kept(write, events)) continue;
+    out.push({
+      invariant: name,
+      message: `${entityKey(op)} acknowledged ${op.invoke.name} ${String(op.invoke.op)} from ${op.invoke.client} at ${ms(op.complete.time)}, and the journal doesn't have it`,
+      time: op.complete.time,
+      nodes: [op.invoke.client],
+      entity: entityKey(op),
+    });
+  }
+  return out;
+}
+
+/** An operation that completed. */
+type Completed = Operation & { readonly complete: CompleteEntry };
+
+// The operations of these names that completed ok, in the order they began, with their replies.
+function okReplies(
+  ops: readonly Operation[],
+  of: readonly string[],
+): { op: Completed; reply: JsonValue }[] {
+  const out: { op: Completed; reply: JsonValue }[] = [];
+  for (const op of ops) {
+    if (!of.includes(op.invoke.name) || op.complete?.outcome !== 'ok') continue;
+    out.push({ op: op as Completed, reply: op.complete.reply ?? null });
+  }
+  return out;
 }
 
 /** Options for {@link invariants.noStaleReads}. */
@@ -375,6 +408,12 @@ export interface NoStaleReadsOptions {
    * up: for a write, where it got to, and for a read, what it saw. `undefined` skips the reply.
    */
   position: (reply: JsonValue) => number | undefined;
+}
+
+// An ok reply's position: where a write got to, or what a read saw.
+interface Positioned {
+  readonly op: Completed;
+  readonly at: number;
 }
 
 /**
@@ -391,32 +430,29 @@ function noStaleReads(opts: NoStaleReadsOptions): Invariant {
   const reads = names(opts.read);
   const writes = names(opts.write);
   const { position } = opts;
+  // The ok replies of these names that show a position, in the order their operations began.
+  const positioned = (ops: readonly Operation[], of: readonly string[]): Positioned[] =>
+    okReplies(ops, of).flatMap(({ op, reply }) => {
+      const at = position(reply);
+      return at === undefined ? [] : [{ op, at }];
+    });
   return {
     name,
     check(history) {
-      // Each entity's ok writes, by when they completed.
-      const done = new Map<string, { time: number; at: number; op: Operation }[]>();
       const ops = operations(history);
-      for (const op of ops) {
-        if (!writes.includes(op.invoke.name) || op.complete?.outcome !== 'ok') continue;
-        const at = position(op.complete.reply ?? null);
-        if (at === undefined) continue;
-        const key = entityKey(op);
-        done.set(key, [...(done.get(key) ?? []), { time: op.complete.time, at, op }]);
+      // Each entity's ok writes, in the order they began.
+      const done = new Map<string, Positioned[]>();
+      for (const w of positioned(ops, writes)) {
+        const key = entityKey(w.op);
+        done.set(key, [...(done.get(key) ?? []), w]);
       }
       const out: Violation[] = [];
-      for (const op of ops) {
-        if (!reads.includes(op.invoke.name) || op.complete?.outcome !== 'ok') continue;
-        const saw = position(op.complete.reply ?? null);
-        if (saw === undefined) continue;
-        let newest: { time: number; at: number; op: Operation } | undefined;
-        for (const w of done.get(entityKey(op)) ?? []) {
-          if (w.time < op.invoke.time && (newest === undefined || w.at > newest.at)) newest = w;
-        }
+      for (const { op, at: saw } of positioned(ops, reads)) {
+        const newest = newestBefore(done.get(entityKey(op)) ?? [], op.invoke.time);
         if (newest === undefined || saw >= newest.at) continue;
         out.push({
           invariant: name,
-          message: `${entityKey(op)}'s ${op.invoke.name} from ${op.invoke.client} at ${ms(op.invoke.time)} saw ${String(saw)}, but a ${newest.op.invoke.name} that completed at ${ms(newest.time)} had reached ${String(newest.at)}`,
+          message: `${entityKey(op)}'s ${op.invoke.name} from ${op.invoke.client} at ${ms(op.invoke.time)} saw ${String(saw)}, but a ${newest.op.invoke.name} that completed at ${ms(newest.op.complete.time)} had reached ${String(newest.at)}`,
           time: op.invoke.time,
           until: op.complete.time,
           nodes: [op.invoke.client],
@@ -428,12 +464,34 @@ function noStaleReads(opts: NoStaleReadsOptions): Invariant {
   };
 }
 
+// The write that had got furthest of those that completed before `time`.
+function newestBefore(writes: readonly Positioned[], time: number): Positioned | undefined {
+  let newest: Positioned | undefined;
+  for (const w of writes) {
+    if (w.op.complete.time < time && (newest === undefined || w.at > newest.at)) newest = w;
+  }
+  return newest;
+}
+/** A message an operation sent, keyed by its entity and its JSON. */
+interface Sent {
+  readonly entity: string;
+  readonly key: string;
+  readonly entry: SendEntry;
+  readonly op: Operation;
+}
+
+/** A message delivered to an entity, keyed as {@link Sent} is, and where it was delivered. */
+interface Delivered {
+  readonly entity: string;
+  readonly key: string;
+  readonly entry: EventEntry;
+  readonly holder: string;
+  readonly shard: number;
+}
+
 // Each message an operation sent, as its JSON, with the delivered events of entities.
-function deliveries(history: History): {
-  sends: { entity: string; key: string; entry: SendEntry; op: Operation }[];
-  delivered: { entity: string; key: string; entry: EventEntry; holder: string; shard: number }[];
-} {
-  const sends: { entity: string; key: string; entry: SendEntry; op: Operation }[] = [];
+function deliveries(history: History): { sends: Sent[]; delivered: Delivered[] } {
+  const sends: Sent[] = [];
   const byId = new Map(operations(history).map((op) => [op.invoke.op, op]));
   // In the order they were sent, which for an operation that sends twice isn't the order the
   // operations began.
@@ -445,13 +503,7 @@ function deliveries(history: History): {
     sends.push({ entity, key: `${entity} ${JSON.stringify(entry.message)}`, entry, op });
   }
   const names = holders(history);
-  const delivered: {
-    entity: string;
-    key: string;
-    entry: EventEntry;
-    holder: string;
-    shard: number;
-  }[] = [];
+  const delivered: Delivered[] = [];
   for (const e of history) {
     if (e.kind !== 'event' || e.event.type !== 'delivered') continue;
     const place = entityOf(text(e.event.path));
@@ -505,6 +557,26 @@ function atMostOnce(): Invariant {
   };
 }
 
+/** One incarnation's hold on a shard: from acquiring it until it let it go, lost it or ended. */
+interface Hold {
+  readonly holder: string;
+  readonly from: number;
+  to: number;
+}
+
+// What orderPerPair checks each pair of sends against.
+interface Ordering {
+  readonly history: History;
+  /** Each message's first delivery, by its key. */
+  readonly firstDelivery: ReadonlyMap<string, Delivered>;
+  readonly instances: readonly Instance[];
+  /** Each shard's holds, by `<type> <shard>`. */
+  readonly holds: ReadonlyMap<string, readonly Hold[]>;
+  readonly ttlMs: number;
+  /** Every fault, as [from, to]: to Infinity for one that never ended. */
+  readonly faults: readonly (readonly [number, number])[];
+}
+
 /**
  * Messages from one client to one entity are delivered in the order they were sent, while the
  * entity's shard stays put (decision 0030): delivered to one instance, both sent a lease's TTL or
@@ -520,109 +592,25 @@ function orderPerPair(): Invariant {
     modes: ['contract'],
     check(history) {
       const { sends, delivered } = deliveries(history);
-      const names = holders(history);
-      // Each incarnation's hold on each shard, as `<type> <shard>`: from acquiring it until it
-      // let it go, lost its lease or ended.
-      const holds = new Map<string, { holder: string; from: number; to: number }[]>();
-      const open = new Map<string, { holder: string; from: number; to: number }>();
-      for (const e of history) {
-        if (e.kind === 'stop') {
-          const holder = names.get(`${e.node} ${String(e.inc)}`);
-          for (const [key, hold] of open) {
-            if (hold.holder !== holder) continue;
-            hold.to = e.time;
-            open.delete(key);
-          }
-          continue;
-        }
-        if (e.kind !== 'event') continue;
-        const { type } = e.event;
-        if (type !== 'shardAcquired' && type !== 'shardReleased') continue;
-        const holder = names.get(`${e.node} ${String(e.inc)}`) ?? e.node;
-        const shard = `${text(e.event.entityType)} ${text(e.event.shard)}`;
-        const key = `${holder} ${shard}`;
-        if (type === 'shardAcquired') {
-          const hold = { holder, from: e.time, to: Infinity };
-          open.set(key, hold);
-          holds.set(shard, [...(holds.get(shard) ?? []), hold]);
-        } else {
-          const hold = open.get(key);
-          if (hold !== undefined) hold.to = e.time;
-          open.delete(key);
-        }
-      }
-      // From when the shard had stayed put where `d` was delivered: a lease's TTL after that
-      // incarnation had it and every other that held it before had let go, by which time a client
-      // has had its chance to hear of the move. Infinity if one never let go.
-      const { ttlMs } = runOf(history).leases;
-      const settledSince = (d: (typeof delivered)[number], type: string): number => {
-        let since = -Infinity;
-        for (const hold of holds.get(`${type} ${String(d.shard)}`) ?? []) {
-          if (hold.from > d.entry.time) continue;
-          since = Math.max(since, hold.holder === d.holder ? hold.from : hold.to);
-        }
-        return since + ttlMs;
-      };
-      // Faults, as [from, to], so pairs a fault may have reordered on the way can be left out.
-      const spans: [number, number][] = [];
-      const begun = new Map<number, number>();
-      for (const e of history) {
-        if (e.kind !== 'fault') continue;
-        if (e.phase === 'begin') begun.set(e.index, e.time);
-        else spans.push([begun.get(e.index) ?? e.time, e.time]);
-        if (e.phase === 'end') begun.delete(e.index);
-      }
-      for (const from of begun.values()) spans.push([from, Infinity]);
-      const quiet = (from: number, to: number): boolean =>
-        spans.every(([a, b]) => b < from || a > to);
-      const firstDelivery = new Map<string, (typeof delivered)[number]>();
+      const firstDelivery = new Map<string, Delivered>();
       for (const d of delivered) if (!firstDelivery.has(d.key)) firstDelivery.set(d.key, d);
-      const all = instances(history);
-      const instanceOf = (d: (typeof delivered)[number]): Instance | undefined =>
-        all.find(
-          (i) =>
-            i.holder === d.holder &&
-            i.entity === d.entity &&
-            i.from <= d.entry.time &&
-            d.entry.time <= i.to,
-        );
+      const ordering: Ordering = {
+        history,
+        firstDelivery,
+        instances: instances(history),
+        holds: shardHolds(history),
+        ttlMs: runOf(history).leases.ttlMs,
+        faults: faultSpans(history),
+      };
       const out: Violation[] = [];
-      const byPair = new Map<string, typeof sends>();
-      for (const s of sends) {
-        const pair = `${s.op.invoke.client} ${s.entity}`;
-        byPair.set(pair, [...(byPair.get(pair) ?? []), s]);
-      }
-      for (const [pair, list] of byPair) {
+      for (const [pair, list] of byPair(sends)) {
         for (let i = 0; i < list.length; i++) {
           for (let j = i + 1; j < list.length; j++) {
             const first = list[i];
             const second = list[j];
             if (first === undefined || second === undefined) continue;
-            // Two sends of one message can't be told apart by their deliveries, so they have no
-            // order to check. Their first delivery is the same one, which would come "before"
-            // itself (found by mutation testing, 0047).
-            if (first.key === second.key) continue;
-            const d1 = firstDelivery.get(first.key);
-            const d2 = firstDelivery.get(second.key);
-            if (d1 === undefined || d2 === undefined || d1.holder !== d2.holder) continue;
-            if (d2.entry.time > d1.entry.time) continue;
-            if (
-              d2.entry.time === d1.entry.time &&
-              history.indexOf(d2.entry) > history.indexOf(d1.entry)
-            )
-              continue;
-            const inst = instanceOf(d1);
-            if (inst === undefined || inst !== instanceOf(d2)) continue;
-            if (first.entry.time < settledSince(d1, first.op.invoke.entity.type)) continue;
-            if (!quiet(first.entry.time, d1.entry.time)) continue;
-            out.push({
-              invariant: name,
-              message: `${pair.replace(' ', ' to ')}: ${second.op.invoke.name} ${String(second.op.invoke.op)}, sent at ${ms(second.entry.time)}, was delivered on ${d1.holder} at ${ms(d2.entry.time)}, before ${first.op.invoke.name} ${String(first.op.invoke.op)}, sent earlier at ${ms(first.entry.time)}`,
-              time: d2.entry.time,
-              until: d1.entry.time,
-              nodes: [first.op.invoke.client, d1.holder],
-              entity: first.entity,
-            });
+            const violation = overtook(name, ordering, pair, first, second);
+            if (violation !== undefined) out.push(violation);
           }
         }
       }
@@ -631,10 +619,142 @@ function orderPerPair(): Invariant {
   };
 }
 
+// Each client's sends to each entity, by `<client> <entity>`, in the order they were sent.
+function byPair(sends: readonly Sent[]): Map<string, Sent[]> {
+  const out = new Map<string, Sent[]>();
+  for (const s of sends) {
+    const pair = `${s.op.invoke.client} ${s.entity}`;
+    out.set(pair, [...(out.get(pair) ?? []), s]);
+  }
+  return out;
+}
+
+// A violation if `second`, sent after `first` from one client to one entity, was delivered first,
+// to the same instance, while the shard stayed put and no fault was under way.
+function overtook(
+  name: string,
+  o: Ordering,
+  pair: string,
+  first: Sent,
+  second: Sent,
+): Violation | undefined {
+  const d1 = o.firstDelivery.get(first.key);
+  const d2 = o.firstDelivery.get(second.key);
+  if (d1 === undefined || d2 === undefined || d1.holder !== d2.holder) return undefined;
+  if (!deliveredBefore(o.history, d2, d1)) return undefined;
+  const instance = instanceOf(o.instances, d1);
+  if (instance === undefined || instance !== instanceOf(o.instances, d2)) return undefined;
+  if (first.entry.time < settledSince(o, d1, first.op.invoke.entity.type)) return undefined;
+  if (!quiet(o.faults, first.entry.time, d1.entry.time)) return undefined;
+  return {
+    invariant: name,
+    message: `${pair.replace(' ', ' to ')}: ${second.op.invoke.name} ${String(second.op.invoke.op)}, sent at ${ms(second.entry.time)}, was delivered on ${d1.holder} at ${ms(d2.entry.time)}, before ${first.op.invoke.name} ${String(first.op.invoke.op)}, sent earlier at ${ms(first.entry.time)}`,
+    time: d2.entry.time,
+    until: d1.entry.time,
+    nodes: [first.op.invoke.client, d1.holder],
+    entity: first.entity,
+  };
+}
+
+// Whether `a` was delivered before `b`: in an earlier ms, or in the same ms and earlier in the
+// history. A delivery isn't before itself. Two sends of one message can't be told apart by their
+// deliveries, so their first delivery is the same one, and they have no order to check (found by
+// mutation testing, 0047).
+function deliveredBefore(history: History, a: Delivered, b: Delivered): boolean {
+  return (
+    a.entry.time < b.entry.time ||
+    (a.entry.time === b.entry.time && history.indexOf(a.entry) < history.indexOf(b.entry))
+  );
+}
+
+// The instance a delivery went to.
+function instanceOf(all: readonly Instance[], d: Delivered): Instance | undefined {
+  return all.find(
+    (i) =>
+      i.holder === d.holder &&
+      i.entity === d.entity &&
+      i.from <= d.entry.time &&
+      d.entry.time <= i.to,
+  );
+}
+
+// Each incarnation's holds on each shard, by `<type> <shard>`.
+function shardHolds(history: History): Map<string, Hold[]> {
+  const names = holders(history);
+  const holds = new Map<string, Hold[]>();
+  // The holds not yet let go, by `<holder> <type> <shard>`.
+  const open = new Map<string, Hold>();
+  for (const e of history) {
+    if (e.kind === 'stop') {
+      const holder = names.get(`${e.node} ${String(e.inc)}`);
+      for (const [key, hold] of open) {
+        if (hold.holder !== holder) continue;
+        hold.to = e.time;
+        open.delete(key);
+      }
+      continue;
+    }
+    if (e.kind !== 'event') continue;
+    const { type } = e.event;
+    if (type !== 'shardAcquired' && type !== 'shardReleased') continue;
+    const holder = names.get(`${e.node} ${String(e.inc)}`) ?? e.node;
+    const shard = `${text(e.event.entityType)} ${text(e.event.shard)}`;
+    const key = `${holder} ${shard}`;
+    if (type === 'shardAcquired') {
+      const hold = { holder, from: e.time, to: Infinity };
+      open.set(key, hold);
+      holds.set(shard, [...(holds.get(shard) ?? []), hold]);
+    } else {
+      const hold = open.get(key);
+      if (hold !== undefined) hold.to = e.time;
+      open.delete(key);
+    }
+  }
+  return holds;
+}
+
+// From when the shard had stayed put where `d` was delivered: a lease's TTL after that
+// incarnation had it and every other that held it before had let go, by which time a client has
+// had its chance to hear of the move. Infinity if one never let go.
+function settledSince(o: Ordering, d: Delivered, type: string): number {
+  let since = -Infinity;
+  for (const hold of o.holds.get(`${type} ${String(d.shard)}`) ?? []) {
+    if (hold.from > d.entry.time) continue;
+    since = Math.max(since, hold.holder === d.holder ? hold.from : hold.to);
+  }
+  return since + o.ttlMs;
+}
+
+// Every fault, as [from, to], so pairs a fault may have reordered on the way can be left out.
+function faultSpans(history: History): [number, number][] {
+  const spans: [number, number][] = [];
+  const begun = new Map<number, number>();
+  for (const e of history) {
+    if (e.kind !== 'fault') continue;
+    if (e.phase === 'begin') begun.set(e.index, e.time);
+    else spans.push([begun.get(e.index) ?? e.time, e.time]);
+    if (e.phase === 'end') begun.delete(e.index);
+  }
+  for (const from of begun.values()) spans.push([from, Infinity]);
+  return spans;
+}
+
+// Whether no fault was under way at any time from `from` to `to`.
+function quiet(faults: readonly (readonly [number, number])[], from: number, to: number): boolean {
+  return faults.every(([a, b]) => b < from || a > to);
+}
 /** Options for {@link invariants.recovers}. */
 export interface RecoversOptions {
   /** How long after the last fault ends the cluster has to recover, in ms. */
   withinMs: number;
+}
+
+/** A node incarnation running at the time `recovers` checks. */
+interface Running {
+  readonly node: string;
+  /** `<address>#<uid>`. */
+  readonly holder: string;
+  readonly client: boolean;
 }
 
 /**
@@ -651,100 +771,154 @@ function recovers(opts: RecoversOptions): Invariant {
     check(history) {
       const run = runOf(history);
       const end = history.at(-1)?.time ?? run.durationMs;
-      let healed = 0;
-      for (const e of history)
-        if (e.kind === 'fault' && e.phase === 'end') healed = Math.max(healed, e.time);
+      const healed = healedAt(history);
       // A run cut short before the cluster's time was up has nothing to check yet (T6).
       if (run.untilMs !== undefined && healed + withinMs > end) return [];
       const by = Math.min(healed + withinMs, end);
-      const out: Violation[] = [];
-      // Who's running at `by`, and each one's view of the members, from its member events.
-      const running = new Map<string, { node: string; holder: string; client: boolean }>();
-      const views = new Map<string, Map<string, string>>();
-      for (const e of history) {
-        if (e.time > by) break;
-        const id = `${'node' in e ? e.node : ''} ${'inc' in e ? String(e.inc) : ''}`;
-        if (e.kind === 'start') {
-          running.set(id, {
-            node: e.node,
-            holder: `${e.node}#${String(e.uid)}`,
-            client: run.clients.includes(e.node),
-          });
-          views.set(id, new Map());
-        } else if (e.kind === 'stop') {
-          running.delete(id);
-          views.delete(id);
-        } else if (e.kind === 'event') {
-          const view = views.get(id);
-          const { type } = e.event;
-          if (view === undefined || typeof e.event.address !== 'string') continue;
-          const member = `${e.event.address}#${text(e.event.uid)}`;
-          if (type === 'memberUp') view.set(member, 'up');
-          else if (type === 'memberLeaving') view.set(member, 'leaving');
-          else if (type === 'memberDown') view.set(member, 'down');
-          else if (type === 'memberRemoved') view.delete(member);
-        }
-      }
-      const expectedUp = [...running.values()].map((r) => r.holder).sort();
-      for (const [id, view] of views) {
-        const up = [...view]
-          .filter(([, status]) => status === 'up')
-          .map(([m]) => m)
-          .sort();
-        if (up.join() !== expectedUp.join()) {
-          out.push({
-            invariant: name,
-            message: `at ${ms(by)}, ${String(running.get(id)?.holder)} had ${up.length === 0 ? 'no one' : up.join(', ')} up, where ${expectedUp.join(', ')} were running`,
-            time: by,
-            nodes: [String(running.get(id)?.holder)],
-          });
-        }
-      }
-      // Who holds each shard at `by`: whoever acquired it last, unless it has let it go or ended.
-      const held = new Map<string, string>();
-      const holderOf = new Map<string, string>();
-      for (const [id, r] of running) holderOf.set(id, r.holder);
-      for (const e of history) {
-        if (e.time > by) break;
-        if (e.kind !== 'event') continue;
-        const lease = `${text(e.event.entityType)}/${text(e.event.shard)}`;
-        if (e.event.type === 'shardAcquired') held.set(lease, text(e.event.node));
-        else if (e.event.type === 'shardReleased' && held.get(lease) === e.event.node)
-          held.delete(lease);
-      }
-      // A shard a running node holds must be on its desired owner. One no running node holds
-      // has nothing to check: a region takes a shard only when it has entities to run, and
-      // whether those answer is the next check.
-      const live = new Set(holderOf.values());
-      const hosts = [...running.values()].filter((r) => !r.client).map((r) => r.node);
-      for (const [lease, holder] of [...held].sort(([a], [b]) => a.localeCompare(b))) {
-        if (!live.has(holder)) continue;
-        const at = holder.slice(0, holder.lastIndexOf('#'));
-        const owner = desiredOwner(lease, hosts);
-        if (at === owner) continue;
-        out.push({
-          invariant: name,
-          message: `at ${ms(by)}, shard ${lease} was on ${at}, and belongs on ${String(owner)}`,
-          time: by,
-          nodes: owner === undefined ? [holder] : [holder, owner],
-          entity: lease,
-        });
-      }
-      for (const op of operations(history)) {
-        if (op.invoke.time < by || op.complete === undefined || op.complete.outcome === 'ok')
-          continue;
-        out.push({
-          invariant: name,
-          message: `${entityKey(op)} didn't answer ${op.invoke.name} ${String(op.invoke.op)} from ${op.invoke.client}, begun at ${ms(op.invoke.time)}, after the faults had healed at ${ms(healed)}: ${op.complete.outcome}${op.complete.error === undefined ? '' : `, ${op.complete.error}`}`,
-          time: op.invoke.time,
-          until: op.complete.time,
-          nodes: [op.invoke.client],
-          entity: entityKey(op),
-        });
-      }
-      return out;
+      const { running, views } = membersAt(history, by, run.clients);
+      return [
+        ...disagreements(name, by, running, views),
+        ...misplaced(name, by, running, heldAt(history, by)),
+        ...unanswered(name, history, by, healed),
+      ];
     },
   };
+}
+
+// When the last fault ended, or 0 with none.
+function healedAt(history: History): number {
+  let healed = 0;
+  for (const e of history) {
+    if (e.kind === 'fault' && e.phase === 'end') healed = Math.max(healed, e.time);
+  }
+  return healed;
+}
+
+// Who's running at `by`, and each one's view of the members, from its member events, both by
+// `<node> <inc>`.
+function membersAt(
+  history: History,
+  by: number,
+  clients: readonly string[],
+): { running: Map<string, Running>; views: Map<string, Map<string, string>> } {
+  const running = new Map<string, Running>();
+  const views = new Map<string, Map<string, string>>();
+  for (const e of history) {
+    if (e.time > by) break;
+    const id = `${'node' in e ? e.node : ''} ${'inc' in e ? String(e.inc) : ''}`;
+    if (e.kind === 'start') {
+      running.set(id, {
+        node: e.node,
+        holder: `${e.node}#${String(e.uid)}`,
+        client: clients.includes(e.node),
+      });
+      views.set(id, new Map());
+    } else if (e.kind === 'stop') {
+      running.delete(id);
+      views.delete(id);
+    } else if (e.kind === 'event') {
+      const view = views.get(id);
+      if (view !== undefined) see(view, e.event);
+    }
+  }
+  return { running, views };
+}
+
+// A member event, as an incarnation's view of the members takes it: who's up, leaving or down.
+function see(view: Map<string, string>, event: EventEntry['event']): void {
+  if (typeof event.address !== 'string') return;
+  const member = `${event.address}#${text(event.uid)}`;
+  const { type } = event;
+  if (type === 'memberUp') view.set(member, 'up');
+  else if (type === 'memberLeaving') view.set(member, 'leaving');
+  else if (type === 'memberDown') view.set(member, 'down');
+  else if (type === 'memberRemoved') view.delete(member);
+}
+
+// Each running incarnation whose view of who's up isn't who's running.
+function disagreements(
+  name: string,
+  by: number,
+  running: ReadonlyMap<string, Running>,
+  views: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): Violation[] {
+  const expectedUp = [...running.values()].map((r) => r.holder).sort();
+  const out: Violation[] = [];
+  for (const [id, view] of views) {
+    const up = [...view]
+      .filter(([, status]) => status === 'up')
+      .map(([m]) => m)
+      .sort();
+    if (up.join() === expectedUp.join()) continue;
+    out.push({
+      invariant: name,
+      message: `at ${ms(by)}, ${String(running.get(id)?.holder)} had ${up.length === 0 ? 'no one' : up.join(', ')} up, where ${expectedUp.join(', ')} were running`,
+      time: by,
+      nodes: [String(running.get(id)?.holder)],
+    });
+  }
+  return out;
+}
+
+// Who holds each shard at `by`, by `<type>/<shard>`: whoever acquired it last, unless it has let
+// it go or ended.
+function heldAt(history: History, by: number): Map<string, string> {
+  const held = new Map<string, string>();
+  for (const e of history) {
+    if (e.time > by) break;
+    if (e.kind !== 'event') continue;
+    const lease = `${text(e.event.entityType)}/${text(e.event.shard)}`;
+    if (e.event.type === 'shardAcquired') held.set(lease, text(e.event.node));
+    else if (e.event.type === 'shardReleased' && held.get(lease) === e.event.node) {
+      held.delete(lease);
+    }
+  }
+  return held;
+}
+
+// Each shard a running node holds that isn't on its desired owner. One no running node holds has
+// nothing to check: a region takes a shard only when it has entities to run, and whether those
+// answer is `unanswered`'s check.
+function misplaced(
+  name: string,
+  by: number,
+  running: ReadonlyMap<string, Running>,
+  held: ReadonlyMap<string, string>,
+): Violation[] {
+  const live = new Set([...running.values()].map((r) => r.holder));
+  const hosts = [...running.values()].filter((r) => !r.client).map((r) => r.node);
+  const out: Violation[] = [];
+  for (const [lease, holder] of [...held].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!live.has(holder)) continue;
+    const at = holder.slice(0, holder.lastIndexOf('#'));
+    const owner = desiredOwner(lease, hosts);
+    if (at === owner) continue;
+    out.push({
+      invariant: name,
+      message: `at ${ms(by)}, shard ${lease} was on ${at}, and belongs on ${String(owner)}`,
+      time: by,
+      nodes: owner === undefined ? [holder] : [holder, owner],
+      entity: lease,
+    });
+  }
+  return out;
+}
+
+// Each operation begun at `by` or later that completed without an answer.
+function unanswered(name: string, history: History, by: number, healed: number): Violation[] {
+  const out: Violation[] = [];
+  for (const op of operations(history)) {
+    if (op.invoke.time < by || op.complete === undefined || op.complete.outcome === 'ok') continue;
+    out.push({
+      invariant: name,
+      message: `${entityKey(op)} didn't answer ${op.invoke.name} ${String(op.invoke.op)} from ${op.invoke.client}, begun at ${ms(op.invoke.time)}, after the faults had healed at ${ms(healed)}: ${op.complete.outcome}${op.complete.error === undefined ? '' : `, ${op.complete.error}`}`,
+      time: op.invoke.time,
+      until: op.complete.time,
+      nodes: [op.invoke.client],
+      entity: entityKey(op),
+    });
+  }
+  return out;
 }
 
 /** Options for {@link invariants.failoverWithin}. */
@@ -754,6 +928,22 @@ export interface FailoverOptions {
    * Default the lease's `ttlMs`, plus one renewal and one rebalance of 2,000.
    */
   withinMs?: number;
+}
+
+/** A fault, from when it began to when it ended, and the node it killed if it was a kill. */
+interface FaultSpan {
+  readonly index: number;
+  readonly from: number;
+  to: number;
+  readonly kill?: string;
+}
+
+// What failoverWithin checks each dead instance against.
+interface Failover {
+  readonly name: string;
+  readonly bound: number;
+  readonly instances: readonly Instance[];
+  readonly ops: readonly Operation[];
 }
 
 /**
@@ -771,23 +961,13 @@ function failoverWithin(opts: FailoverOptions = {}): Invariant {
       const run = runOf(history);
       const bound = opts.withinMs ?? run.leases.ttlMs + run.leases.renewMs + 2_000;
       const end = history.at(-1)?.time ?? run.durationMs;
-      const faults: { index: number; from: number; to: number; kill?: string }[] = [];
-      for (const e of history) {
-        if (e.kind !== 'fault') continue;
-        if (e.phase === 'begin') {
-          faults.push({
-            index: e.index,
-            from: e.time,
-            to: Infinity,
-            ...('kill' in e.fault ? { kill: e.fault.kill } : {}),
-          });
-        } else {
-          const f = faults.find((x) => x.index === e.index);
-          if (f !== undefined) f.to = e.time;
-        }
-      }
-      const all = instances(history);
-      const ops = operations(history);
+      const faults = faultsOf(history);
+      const failover: Failover = {
+        name,
+        bound,
+        instances: instances(history),
+        ops: operations(history),
+      };
       const out: Violation[] = [];
       for (const kill of faults) {
         if (kill.kill === undefined) continue;
@@ -796,57 +976,83 @@ function failoverWithin(opts: FailoverOptions = {}): Invariant {
         if (run.untilMs !== undefined && t + bound > end) continue;
         // Near it: under way in the bound after it, or ended within a bound before it, when the
         // cluster may still be settling from it, such as nodes a partition made restart (T7).
-        const others = faults.filter((f) => f !== kill && f.from <= t + bound && f.to >= t - bound);
-        if (others.length > 0) continue;
-        const dead = all.filter((i) => i.node === kill.kill && i.from <= t && i.to >= t);
+        if (faults.some((f) => f !== kill && f.from <= t + bound && f.to >= t - bound)) continue;
+        const dead = failover.instances.filter(
+          (i) => i.node === kill.kill && i.from <= t && i.to >= t,
+        );
         for (const instance of dead) {
-          const asked = ops.some(
-            (op) =>
-              entityKey(op) === instance.entity &&
-              op.invoke.time > t &&
-              op.invoke.time <= t + bound - 100,
-          );
-          if (!asked) continue;
-          const again = all.find(
-            (i) =>
-              i.entity === instance.entity &&
-              i.holder !== instance.holder &&
-              i.from > t - 1 &&
-              i.from <= t + bound,
-          );
-          if (again !== undefined) {
-            // Running again isn't enough: what's asked of it from then on must reach it. Some
-            // operation begun once it was back, within the bound, has to answer.
-            const after = ops.filter(
-              (op) =>
-                entityKey(op) === instance.entity &&
-                op.invoke.time >= again.from &&
-                op.invoke.time <= t + bound - 100 &&
-                op.complete !== undefined,
-            );
-            if (after.length === 0 || after.some((op) => op.complete?.outcome === 'ok')) continue;
-            out.push({
-              invariant: name,
-              message: `${instance.entity}, on ${instance.holder} when it was killed at ${ms(t)}, ran again on ${again.holder} from ${ms(again.from)}, and none of the ${String(after.length)} operations begun on it by ${ms(t + bound - 100)} answered`,
-              time: t,
-              until: t + bound,
-              nodes: [instance.holder, again.holder],
-              entity: instance.entity,
-            });
-            continue;
-          }
-          out.push({
-            invariant: name,
-            message: `${instance.entity}, on ${instance.holder} when it was killed at ${ms(t)}, wasn't running anywhere else by ${ms(t + bound)}`,
-            time: t,
-            until: t + bound,
-            nodes: [instance.holder],
-            entity: instance.entity,
-          });
+          const violation = failedOver(failover, instance, t);
+          if (violation !== undefined) out.push(violation);
         }
       }
       return out;
     },
+  };
+}
+
+// Every fault in the history, in the order they began.
+function faultsOf(history: History): FaultSpan[] {
+  const faults: FaultSpan[] = [];
+  for (const e of history) {
+    if (e.kind !== 'fault') continue;
+    if (e.phase === 'begin') {
+      faults.push({
+        index: e.index,
+        from: e.time,
+        to: Infinity,
+        ...('kill' in e.fault ? { kill: e.fault.kill } : {}),
+      });
+    } else {
+      const f = faults.find((x) => x.index === e.index);
+      if (f !== undefined) f.to = e.time;
+    }
+  }
+  return faults;
+}
+
+// A violation if `instance`, running on a node killed at `t` and asked for after, didn't run
+// again on another incarnation within the bound, or did and answered nothing begun on it.
+function failedOver(f: Failover, instance: Instance, t: number): Violation | undefined {
+  const { name, bound, ops } = f;
+  const asked = ops.some(
+    (op) =>
+      entityKey(op) === instance.entity && op.invoke.time > t && op.invoke.time <= t + bound - 100,
+  );
+  if (!asked) return undefined;
+  const again = f.instances.find(
+    (i) =>
+      i.entity === instance.entity &&
+      i.holder !== instance.holder &&
+      i.from > t - 1 &&
+      i.from <= t + bound,
+  );
+  if (again === undefined) {
+    return {
+      invariant: name,
+      message: `${instance.entity}, on ${instance.holder} when it was killed at ${ms(t)}, wasn't running anywhere else by ${ms(t + bound)}`,
+      time: t,
+      until: t + bound,
+      nodes: [instance.holder],
+      entity: instance.entity,
+    };
+  }
+  // Running again isn't enough: what's asked of it from then on must reach it. Some operation
+  // begun once it was back, within the bound, has to answer.
+  const after = ops.filter(
+    (op) =>
+      entityKey(op) === instance.entity &&
+      op.invoke.time >= again.from &&
+      op.invoke.time <= t + bound - 100 &&
+      op.complete !== undefined,
+  );
+  if (after.length === 0 || after.some((op) => op.complete?.outcome === 'ok')) return undefined;
+  return {
+    invariant: name,
+    message: `${instance.entity}, on ${instance.holder} when it was killed at ${ms(t)}, ran again on ${again.holder} from ${ms(again.from)}, and none of the ${String(after.length)} operations begun on it by ${ms(t + bound - 100)} answered`,
+    time: t,
+    until: t + bound,
+    nodes: [instance.holder, again.holder],
+    entity: instance.entity,
   };
 }
 

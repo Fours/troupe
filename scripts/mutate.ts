@@ -55,7 +55,7 @@ export const TARGETS: readonly Target[] = [
       'test/rehearsal/invariants-edges.test.ts',
       'test/rehearsal/plants.test.ts',
     ],
-    floor: 95,
+    floor: 96,
   },
   {
     name: 'core',
