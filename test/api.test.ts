@@ -50,7 +50,9 @@ describe('lineDiff', () => {
 // The core, built on its own into a folder of this test's, so nothing races the build that
 // other tests run in dist/. Each case edits its declarations as a change to src/ would, and
 // checks them against the committed report.
-describe('checking the core’s report', () => {
+// Each test runs API Extractor on all of the core, which takes up to 6 s on CI's runners under
+// coverage, past Vitest's default of 5.
+describe('checking the core’s report', { timeout: 30_000 }, () => {
   const main = ENTRY_POINTS.filter((e) => e.subpath === '.');
   let dir = '';
   let dist = '';

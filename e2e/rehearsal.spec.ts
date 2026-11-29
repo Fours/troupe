@@ -49,8 +49,10 @@ test('runs seeds in the browser, and stops', async ({ page }) => {
   expect(await count(page.getByLabel('Runs a second'))).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.getByRole('button', { name: 'Keep going' })).toBeVisible();
-  const stopped = await count(runs);
-  expect(await count(page.getByLabel('Next seed'))).toBe(stopped + 1);
+  // The seed in flight when Stop was pressed still ends and reports, so the counts can move once
+  // more between two reads. They must settle with the next seed one past the runs.
+  const next = page.getByLabel('Next seed');
+  await expect.poll(async () => (await count(next)) - (await count(runs))).toBe(1);
   // The real code finds nothing wrong with festival night.
   expect(await count(page.getByLabel('Problems found'))).toBe(0);
   await expect(page.getByRole('list', { name: 'Seeds that broke something' })).toHaveCount(0);
