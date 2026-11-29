@@ -52,6 +52,7 @@ export const RECORDS = {
   '0045': '0045-backstage-embeds-with-a-mount-function-and-react-inside',
   '0046': '0046-the-api-is-a-committed-report',
   '0047': '0047-mutation-testing-on-demand',
+  '0048': '0048-audition',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

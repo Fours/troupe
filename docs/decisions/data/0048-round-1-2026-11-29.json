@@ -1,0 +1,1090 @@
+{
+  "record": "0048",
+  "round": 1,
+  "date": "2026-11-29",
+  "package": "@kylewillett/troupe@1.0.0 from npm",
+  "models": {
+    "sonnet": "claude-sonnet-5-5",
+    "haiku": "claude-haiku-5-5"
+  },
+  "command": "npm run audition -- --round 1 (round one ran 3 at a time; task 6 rerun as described in 0048)",
+  "machine": "Apple M5 Pro, macOS 26.4.1, Node 26.12.1, Claude Code 2.1.325",
+  "runs": [
+    {
+      "task": "1-backoff-worker",
+      "model": "sonnet",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 11,
+        "costUsd": 0.1529173,
+        "durationMs": 41420,
+        "toolCalls": {
+          "Bash": 8,
+          "Grep": 1,
+          "Read": 1
+        },
+        "packageFilesRead": ["README.md", "dist", "package.json"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "1-backoff-worker",
+      "model": "sonnet",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 7,
+        "costUsd": 0.14323500000000003,
+        "durationMs": 32896,
+        "toolCalls": {
+          "Bash": 6
+        },
+        "packageFilesRead": ["dist", "dist/types.d.ts"],
+        "tries": 2,
+        "failedTries": 1,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "1-backoff-worker",
+      "model": "sonnet",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 7,
+        "costUsd": 0.10961570000000001,
+        "durationMs": 31366,
+        "toolCalls": {
+          "Bash": 6
+        },
+        "packageFilesRead": ["dist"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "1-backoff-worker",
+      "model": "haiku",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 16,
+        "costUsd": 0.01801184,
+        "durationMs": 67601,
+        "toolCalls": {
+          "Bash": 11,
+          "Write": 2,
+          "Edit": 2
+        },
+        "packageFilesRead": [
+          "README.md",
+          "dist",
+          "dist/actor.d.ts",
+          "dist/index.d.ts",
+          "package.json"
+        ],
+        "tries": 4,
+        "failedTries": 1,
+        "corrections": 1,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "1-backoff-worker",
+      "model": "haiku",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 15,
+        "costUsd": 0.01842111,
+        "durationMs": 69394,
+        "toolCalls": {
+          "Bash": 12,
+          "Write": 2
+        },
+        "packageFilesRead": ["README.md", "dist", "dist/supervision.d.ts", "package.json"],
+        "tries": 3,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "1-backoff-worker",
+      "model": "haiku",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 12,
+        "costUsd": 0.01417759,
+        "durationMs": 52605,
+        "toolCalls": {
+          "Bash": 9,
+          "Write": 2
+        },
+        "packageFilesRead": [
+          "README.md",
+          "dist",
+          "dist/index.d.ts",
+          "dist/testkit/index.d.ts",
+          "package.json"
+        ],
+        "tries": 2,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "2-asking-actors",
+      "model": "sonnet",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 10,
+        "costUsd": 0.1960897,
+        "durationMs": 71419,
+        "toolCalls": {
+          "Bash": 7,
+          "Write": 2
+        },
+        "packageFilesRead": ["dist/index.d.ts", "package.json"],
+        "tries": 2,
+        "failedTries": 1,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "2-asking-actors",
+      "model": "sonnet",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 9,
+        "costUsd": 0.18078070000000002,
+        "durationMs": 57268,
+        "toolCalls": {
+          "Bash": 6,
+          "Write": 2
+        },
+        "packageFilesRead": ["dist/types.d.ts", "package.json"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "2-asking-actors",
+      "model": "sonnet",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 13,
+        "costUsd": 0.28960589999999997,
+        "durationMs": 115836,
+        "toolCalls": {
+          "Bash": 12
+        },
+        "packageFilesRead": ["README.md", "dist/types.d.ts"],
+        "tries": 6,
+        "failedTries": 3,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "2-asking-actors",
+      "model": "haiku",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 12,
+        "costUsd": 0.022854450000000002,
+        "durationMs": 109721,
+        "toolCalls": {
+          "Bash": 8,
+          "Write": 2,
+          "Edit": 1
+        },
+        "packageFilesRead": [
+          "README.md",
+          "dist/actor.d.ts",
+          "dist/ask.d.ts",
+          "dist/index.d.ts",
+          "dist/logger.d.ts",
+          "dist/system.d.ts",
+          "dist/testkit",
+          "dist/testkit/index.d.ts",
+          "dist/types.d.ts",
+          "package.json"
+        ],
+        "tries": 4,
+        "failedTries": 1,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "2-asking-actors",
+      "model": "haiku",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 10,
+        "costUsd": 0.02129273,
+        "durationMs": 101800,
+        "toolCalls": {
+          "Bash": 7,
+          "Write": 2
+        },
+        "packageFilesRead": [
+          "README.md",
+          "dist",
+          "dist/actor.d.ts",
+          "dist/ask.d.ts",
+          "dist/index.d.ts",
+          "dist/system.d.ts",
+          "dist/testkit/index.d.ts",
+          "package.json"
+        ],
+        "tries": 2,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "2-asking-actors",
+      "model": "haiku",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 12,
+        "costUsd": 0.01969154,
+        "durationMs": 94005,
+        "toolCalls": {
+          "Bash": 8,
+          "Write": 2,
+          "Edit": 1
+        },
+        "packageFilesRead": ["README.md", "dist", "dist/types.d.ts", "package.json"],
+        "tries": 2,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "3-cart",
+      "model": "sonnet",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 13,
+        "costUsd": 0.21332990000000002,
+        "durationMs": 63727,
+        "toolCalls": {
+          "Bash": 11,
+          "Edit": 1
+        },
+        "packageFilesRead": ["README.md", "dist", "dist/persistence/projection.d.ts"],
+        "tries": 4,
+        "failedTries": 2,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "3-cart",
+      "model": "sonnet",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 11,
+        "costUsd": 0.20887429999999998,
+        "durationMs": 60636,
+        "toolCalls": {
+          "Bash": 10
+        },
+        "packageFilesRead": ["dist/persistence/types.d.ts", "package.json"],
+        "tries": 2,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "3-cart",
+      "model": "sonnet",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 9,
+        "costUsd": 0.2145059,
+        "durationMs": 57720,
+        "toolCalls": {
+          "Bash": 8
+        },
+        "packageFilesRead": ["dist/testkit/kit.d.ts", "dist/types.d.ts"],
+        "tries": 2,
+        "failedTries": 1,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "3-cart",
+      "model": "haiku",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 13,
+        "costUsd": 0.02419418,
+        "durationMs": 99198,
+        "toolCalls": {
+          "Bash": 9,
+          "Write": 2,
+          "Edit": 1
+        },
+        "packageFilesRead": ["README.md", "dist", "dist/persistence", "package.json"],
+        "tries": 2,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "3-cart",
+      "model": "haiku",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 18,
+        "costUsd": 0.027172979999999996,
+        "durationMs": 106728,
+        "toolCalls": {
+          "Bash": 11,
+          "Write": 3,
+          "Edit": 2,
+          "Grep": 1
+        },
+        "packageFilesRead": ["README.md", "dist", "package.json"],
+        "tries": 3,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "3-cart",
+      "model": "haiku",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 14,
+        "costUsd": 0.02443226,
+        "durationMs": 104484,
+        "toolCalls": {
+          "Bash": 10,
+          "Write": 2,
+          "Edit": 1
+        },
+        "packageFilesRead": ["CHANGELOG.md", "README.md", "dist", "package.json"],
+        "tries": 3,
+        "failedTries": 1,
+        "corrections": 1,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "4-sharded-counter",
+      "model": "sonnet",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 12,
+        "costUsd": 0.23987829999999996,
+        "durationMs": 59176,
+        "toolCalls": {
+          "Bash": 6,
+          "Grep": 1,
+          "Read": 2,
+          "Write": 2
+        },
+        "packageFilesRead": ["README.md", "dist"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "4-sharded-counter",
+      "model": "sonnet",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 10,
+        "costUsd": 0.23839889999999997,
+        "durationMs": 55351,
+        "toolCalls": {
+          "Bash": 9
+        },
+        "packageFilesRead": ["dist"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "4-sharded-counter",
+      "model": "sonnet",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 8,
+        "costUsd": 0.199936,
+        "durationMs": 46108,
+        "toolCalls": {
+          "Bash": 7
+        },
+        "packageFilesRead": [],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "4-sharded-counter",
+      "model": "haiku",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 20,
+        "costUsd": 0.03213112,
+        "durationMs": 119490,
+        "toolCalls": {
+          "Bash": 14,
+          "Read": 1,
+          "Write": 2,
+          "Edit": 2
+        },
+        "packageFilesRead": ["README.md", "dist", "package.json"],
+        "tries": 5,
+        "failedTries": 1,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "4-sharded-counter",
+      "model": "haiku",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 46,
+        "costUsd": 0.15152042999999998,
+        "durationMs": 309957,
+        "toolCalls": {
+          "Bash": 35,
+          "Write": 3,
+          "Edit": 6,
+          "Read": 1
+        },
+        "packageFilesRead": ["README.md", "dist", "package.json"],
+        "tries": 7,
+        "failedTries": 1,
+        "corrections": 1,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "4-sharded-counter",
+      "model": "haiku",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 32,
+        "costUsd": 0.05039195,
+        "durationMs": 201973,
+        "toolCalls": {
+          "Bash": 22,
+          "Write": 4,
+          "Edit": 5
+        },
+        "packageFilesRead": ["README.md", "dist", "dist/types.d.ts", "package.json"],
+        "tries": 15,
+        "failedTries": 3,
+        "corrections": 2,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "5-rehearsal",
+      "model": "sonnet",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 15,
+        "costUsd": 0.30711879999999997,
+        "durationMs": 101222,
+        "toolCalls": {
+          "Bash": 14
+        },
+        "packageFilesRead": [
+          "dist",
+          "dist/persistence/*.d.ts",
+          "dist/persistence/index.d.ts",
+          "dist/rehearsal",
+          "package.json"
+        ],
+        "tries": 8,
+        "failedTries": 3,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "5-rehearsal",
+      "model": "sonnet",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 10,
+        "costUsd": 0.2465068,
+        "durationMs": 64003,
+        "toolCalls": {
+          "Bash": 9
+        },
+        "packageFilesRead": ["dist", "dist/rehearsal"],
+        "tries": 2,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "5-rehearsal",
+      "model": "sonnet",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 16,
+        "costUsd": 0.27782729999999994,
+        "durationMs": 95653,
+        "toolCalls": {
+          "Bash": 15
+        },
+        "packageFilesRead": ["dist", "dist/persistence", "dist/rehearsal"],
+        "tries": 7,
+        "failedTries": 2,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "5-rehearsal",
+      "model": "haiku",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 18,
+        "costUsd": 0.037854740000000005,
+        "durationMs": 154536,
+        "toolCalls": {
+          "Bash": 14,
+          "Write": 3
+        },
+        "packageFilesRead": ["dist", "dist/rehearsal", "package.json"],
+        "tries": 6,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "5-rehearsal",
+      "model": "haiku",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 17,
+        "costUsd": 0.03002083,
+        "durationMs": 113251,
+        "toolCalls": {
+          "Bash": 12,
+          "Write": 3,
+          "Edit": 1
+        },
+        "packageFilesRead": [
+          "dist/persistence",
+          "dist/rehearsal",
+          "dist/rehearsal/index.d.ts",
+          "package.json"
+        ],
+        "tries": 3,
+        "failedTries": 1,
+        "corrections": 1,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "5-rehearsal",
+      "model": "haiku",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "metrics": {
+        "turns": 34,
+        "costUsd": 0.06877885,
+        "durationMs": 165945,
+        "toolCalls": {
+          "Bash": 19,
+          "Read": 8,
+          "Write": 4,
+          "Edit": 2
+        },
+        "packageFilesRead": [
+          "CHANGELOG.md",
+          "dist/cluster/membership.d.ts",
+          "dist/cluster/sharding.d.ts",
+          "dist/index.d.ts",
+          "dist/internal.d.ts",
+          "dist/persistence/actor.d.ts",
+          "dist/persistence/index.d.ts",
+          "dist/persistence/types.d.ts",
+          "dist/rehearsal/*.js",
+          "dist/rehearsal/history.d.ts",
+          "dist/rehearsal/index.d.ts",
+          "dist/rehearsal/invariants.d.ts",
+          "dist/rehearsal/plan.d.ts",
+          "dist/rehearsal/rehearse.d.ts",
+          "dist/rehearsal/rehearse.js",
+          "dist/rehearsal/replay.d.ts",
+          "dist/rehearsal/replay.js",
+          "dist/rehearsal/scenario.d.ts",
+          "dist/rehearsal/scenario.js",
+          "dist/types.d.ts",
+          "package.json"
+        ],
+        "tries": 7,
+        "failedTries": 2,
+        "corrections": 2,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "6-backstage",
+      "model": "sonnet",
+      "n": 1,
+      "passed": true,
+      "ownTests": "none",
+      "metrics": {
+        "turns": 6,
+        "costUsd": 0.102212,
+        "durationMs": 35158,
+        "toolCalls": {
+          "Bash": 5
+        },
+        "packageFilesRead": ["package.json"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "6-backstage",
+      "model": "sonnet",
+      "n": 2,
+      "passed": true,
+      "ownTests": "none",
+      "metrics": {
+        "turns": 8,
+        "costUsd": 0.1103709,
+        "durationMs": 33428,
+        "toolCalls": {
+          "Bash": 7
+        },
+        "packageFilesRead": ["README.md", "package.json"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "6-backstage",
+      "model": "sonnet",
+      "n": 3,
+      "passed": true,
+      "ownTests": "none",
+      "metrics": {
+        "turns": 7,
+        "costUsd": 0.10843300000000002,
+        "durationMs": 37572,
+        "toolCalls": {
+          "Bash": 6
+        },
+        "packageFilesRead": [
+          "README.md",
+          "dist",
+          "dist/backstage",
+          "dist/node/backstage/server.d.ts",
+          "package.json"
+        ],
+        "tries": 2,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "6-backstage",
+      "model": "haiku",
+      "n": 1,
+      "passed": true,
+      "ownTests": "none",
+      "metrics": {
+        "turns": 15,
+        "costUsd": 0.01630227,
+        "durationMs": 76652,
+        "toolCalls": {
+          "Bash": 12,
+          "Write": 2
+        },
+        "packageFilesRead": ["README.md", "dist", "package.json"],
+        "tries": 4,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "6-backstage",
+      "model": "haiku",
+      "n": 2,
+      "passed": true,
+      "ownTests": "none",
+      "metrics": {
+        "turns": 12,
+        "costUsd": 0.0154345,
+        "durationMs": 63292,
+        "toolCalls": {
+          "Bash": 9,
+          "Write": 2
+        },
+        "packageFilesRead": ["README.md", "dist", "package.json"],
+        "tries": 1,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    },
+    {
+      "task": "6-backstage",
+      "model": "haiku",
+      "n": 3,
+      "passed": true,
+      "ownTests": "none",
+      "metrics": {
+        "turns": 13,
+        "costUsd": 0.017876120000000002,
+        "durationMs": 61846,
+        "toolCalls": {
+          "Bash": 10,
+          "Write": 2
+        },
+        "packageFilesRead": ["README.md", "dist", "package.json"],
+        "tries": 3,
+        "failedTries": 0,
+        "corrections": 0,
+        "ending": "success"
+      }
+    }
+  ],
+  "mistakes": [
+    {
+      "id": "drive-several-systems",
+      "task": "4-sharded-counter",
+      "runs": ["sonnet-1", "sonnet-2", "sonnet-3", "haiku-1", "haiku-2", "haiku-3"],
+      "what": "No recipe for several systems on one ManualScheduler. createTestKit has one system, and settle and advance watch only it, so every run wrote its own drain loop with a magic number of quiet turns. Three read dist/testkit/kit.js to copy advance.",
+      "cost": "Extra reads of compiled JS; a heuristic drain kept in every solution",
+      "where": "TestKit.settle and advance, ManualScheduler; the README's \"the same code runs on the testkit's virtual time\"",
+      "fix": "example",
+      "fixDetail": "An @example on ManualScheduler that drives several systems; a sentence on settle and advance that they track only kit.system"
+    },
+    {
+      "id": "tests-on-real-time",
+      "task": "2-asking-actors, 3-cart",
+      "runs": [
+        "2:haiku-1",
+        "2:haiku-2",
+        "2:haiku-3",
+        "3:haiku-1",
+        "3:haiku-2",
+        "3:haiku-3",
+        "3:sonnet-3"
+      ],
+      "what": "Tests on createActorSystem() and real time, with awaited asks, Date.now polling loops, vi.waitFor and sleeps, instead of the testkit. The Haiku runs never reached the README's testkit section.",
+      "cost": "Kept in seven final test files; reruns to check for flakiness",
+      "where": "createActorSystem; the README's persistence examples, which use a real system",
+      "fix": "guide",
+      "fixDetail": "Say up front, in a guide for agents and in createActorSystem's TSDoc, to test with createTestKit, probes and settle"
+    },
+    {
+      "id": "refs-and-classes-in-state",
+      "task": "2-asking-actors",
+      "runs": ["sonnet-2", "sonnet-3", "haiku-1", "haiku-3"],
+      "what": "Refs (pending replyTo refs, the other actor's ref) and Map and Set kept in actor state, against the plain-value rule.",
+      "cost": "Kept in four final solutions",
+      "where": "ActorDef's state type, whose TSDoc says only \"plain data\"",
+      "fix": "warning",
+      "fixDetail": "Say on ActorDef and actor() that refs, Map, Set and class instances aren't plain data, and show replyTo carried through the message and the pipeToSelf mapper"
+    },
+    {
+      "id": "awaited-ask-in-receive",
+      "task": "2-asking-actors",
+      "runs": ["haiku-1", "haiku-2", "haiku-3"],
+      "what": "Inventory awaits an ask in an async receive, the documented pitfall. It didn't deadlock only because orders piped its own ask. Two of the three did so by luck. None saw the README's Pitfalls: its full text came back as a 2 KB preview.",
+      "cost": "Kept in three final solutions",
+      "where": "ActorRef.ask and ActorDef.receive",
+      "fix": "warning",
+      "fixDetail": "The pitfall in ask's and receive's TSDoc, with an @example of ctx.pipeToSelf(ref.ask(...))"
+    },
+    {
+      "id": "failed-ask-stops-actor",
+      "task": "2-asking-actors",
+      "runs": ["haiku-1", "haiku-2"],
+      "what": "A rejected awaited ask, or a rethrown failed reply, is a failure for supervision, and the default stops the actor for good.",
+      "cost": "Kept in two final solutions",
+      "where": "ActorRef.ask's @returns; SpawnOptions.supervision",
+      "fix": "warning",
+      "fixDetail": "Say so in ask's TSDoc, and that pipeToSelf hands the failure to the actor as a message"
+    },
+    {
+      "id": "testkit-reuse",
+      "task": "1-backoff-worker, 2-asking-actors",
+      "runs": ["1:sonnet-2", "2:sonnet-1", "2:sonnet-3"],
+      "what": "One kit shared across tests: a second probe of the same name throws ActorNameError, and a kit used after shutdown throws ActorSystemTerminatedError. One run dodged the name clash with Math.random() in probe names.",
+      "cost": "A failed test run in three runs; unseeded chance kept in one",
+      "where": "createTestKit, TestKit.probe, TestKit.shutdown",
+      "fix": "example",
+      "fixDetail": "A kit per test in createTestKit's TSDoc and @example; probe names unique per kit, generated when omitted"
+    },
+    {
+      "id": "untyped-ask-and-event-helpers",
+      "task": "1-backoff-worker, 3-cart",
+      "runs": ["1:sonnet-1", "3:sonnet-1", "3:sonnet-2", "3:sonnet-3", "3:haiku-2"],
+      "what": "Helpers around ask over a union protocol, and lookups in kit.events, typed with any or casts, rather than trusting that ask type-checks and SystemEvent narrows by type.",
+      "cost": "Kept in four final tests; 13 TS2353 errors in one run",
+      "where": "ActorRef.ask; TestKit.events",
+      "fix": "example",
+      "fixDetail": "An @example on ask of a typed helper with no casts, and on TestKit.events narrowing with Extract<SystemEvent, { type: ... }>"
+    },
+    {
+      "id": "snapshot-checked-by-spying-journal-reads",
+      "task": "3-cart",
+      "runs": ["sonnet-2", "sonnet-3", "haiku-2", "haiku-3"],
+      "what": "Wrapped Persistence to spy on journal.read's fromSeq to prove recovery used a snapshot, not knowing the recovered event carries snapshotSeq.",
+      "cost": "A fragile wrapper kept in four final tests",
+      "where": "PersistentActorDef.snapshots",
+      "fix": "example",
+      "fixDetail": "Say on snapshots that recovered reports snapshotSeq and lastSeq, with a two-line example"
+    },
+    {
+      "id": "pollms-lowered-for-tests",
+      "task": "3-cart",
+      "runs": ["sonnet-3", "haiku-2", "haiku-3"],
+      "what": "Lowered the projection's pollMs in the production code so real-time tests would see checkouts sooner.",
+      "cost": "Kept in three final solutions",
+      "where": "ProjectionOptions.pollMs",
+      "fix": "warning",
+      "fixDetail": "Say that under the testkit, advance runs polls on virtual time"
+    },
+    {
+      "id": "invariant-by-completion-order",
+      "task": "5-rehearsal",
+      "runs": ["sonnet-2", "haiku-1", "haiku-2", "haiku-3"],
+      "what": "countNeverDrops compared each answer with the highest so far in completion order, which raises false alarms when overlapping operations' replies arrive out of order. The right \"before\" is an answer that completed before this operation was invoked.",
+      "cost": "Kept in four final solutions; the check's histories have no overlapping operations",
+      "where": "Invariant.check, CompleteEntry; the README's depositsShow example",
+      "fix": "example",
+      "fixDetail": "An @example on Invariant.check, and in the README's \"Writing an invariant\", of a check that compares only with operations completed before the invoke"
+    },
+    {
+      "id": "acknowledged-writes-kept-by-sum",
+      "task": "5-rehearsal",
+      "runs": ["sonnet-1", "sonnet-2", "sonnet-3", "haiku-1"],
+      "what": "Gave acknowledgedWritesKept a kept() that sums the stream's adds rather than finding the write, so a lost add hidden by later ones passes.",
+      "cost": "A weak check kept in four final solutions",
+      "where": "AcknowledgedWritesOptions.kept",
+      "fix": "warning",
+      "fixDetail": "Say kept must find the write's own event, and that a type whose events carry no id should call it with no options, which still checks for gaps"
+    },
+    {
+      "id": "failure-shrunk-for-first-listed-invariant",
+      "task": "5-rehearsal",
+      "runs": ["haiku-2", "sonnet-1", "sonnet-3"],
+      "what": "Expected the report's failure, and its replay line, to be for countNeverDrops. A failure is shrunk for the first violated invariant in the scenario's list, so with the built-ins first, it came back as noStaleReads or acknowledgedWritesKept.",
+      "cost": "Failed test runs in all three, 1 to 4 tries each; two others avoided it only by reading compiled JS",
+      "where": "Failure.invariant, ScenarioOptions.invariants, rehearse()",
+      "fix": "warning",
+      "fixDetail": "Say on Failure.invariant and ScenarioOptions.invariants that it's the first in the list's order, and that report.failing has every invariant that failed"
+    },
+    {
+      "id": "unseeded-random-on-cluster-nodes",
+      "task": "4-sharded-counter",
+      "runs": ["sonnet-1", "sonnet-2", "sonnet-3"],
+      "what": "No random on each node's createActorSystem, so node uids, gossip and jitter came from Math.random and the cluster wasn't repeatable, as the task asked.",
+      "cost": "Kept in three final solutions",
+      "where": "ActorSystemOptions.random, \"for backoff jitter\"",
+      "fix": "warning",
+      "fixDetail": "Say that the cluster draws from it too, and to pass seededRandom(n), one seed a node, on a ManualScheduler"
+    },
+    {
+      "id": "in-memory-stores-default-to-wall-clock",
+      "task": "4-sharded-counter",
+      "runs": ["sonnet-1", "sonnet-2"],
+      "what": "inMemoryShardStore() and inMemoryPersistence() with no clock, so leases expire on Date.now while the nodes run on virtual time. The README's own sentence does the same.",
+      "cost": "Kept in two final solutions; passes only because a graceful leave releases its leases",
+      "where": "inMemoryShardStore, inMemoryPersistence; the README's in-process cluster sentence",
+      "fix": "warning",
+      "fixDetail": "Pass the scheduler's clock in the README, and warn in both TSDocs"
+    },
+    {
+      "id": "entity-type-not-named",
+      "task": "4-sharded-counter",
+      "runs": ["haiku-1", "haiku-3"],
+      "what": "Guessed the type sharding.init returns, ReturnType<Sharding[\"init\"]> among them, before finding EntityType<M>.",
+      "cost": "A tsc error in one run, two edits each",
+      "where": "Sharding.init; the README's sharding example, which never names the type",
+      "fix": "example",
+      "fixDetail": "An @example on Sharding.init annotated with EntityType<M>"
+    },
+    {
+      "id": "leave-needs-driven-time",
+      "task": "4-sharded-counter",
+      "runs": ["haiku-1", "haiku-3"],
+      "what": "Awaited cluster.leave() and terminate() without moving virtual time, which hangs: the handoff runs on the scheduler's timers.",
+      "cost": "A test timeout and three probe runs in one; a design that depends on its caller in the other",
+      "where": "Cluster.leave, ActorSystem.terminate",
+      "fix": "warning",
+      "fixDetail": "Say on Cluster.leave, and whenUp, that on a ManualScheduler they resolve only while something drives it"
+    },
+    {
+      "id": "read-compiled-js",
+      "task": "1-backoff-worker, 3-cart, 4-sharded-counter, 5-rehearsal",
+      "runs": [
+        "1:haiku-1",
+        "1:haiku-2",
+        "1:haiku-3",
+        "1:sonnet-3",
+        "3:haiku-1",
+        "3:haiku-2",
+        "4:sonnet-1",
+        "4:sonnet-2",
+        "4:haiku-1",
+        "5:haiku-1",
+        "5:haiku-3"
+      ],
+      "what": "Read the compiled dist/*.js to confirm what the TSDoc didn't say: that messages queue during a backoff, when offsets and snapshots are saved, how advance drives time, how a failure is shrunk.",
+      "cost": "Extra reads; no wrong code of its own, but each marks a gap in a declaration's TSDoc",
+      "where": "supervise.restartWithBackoff, the projection and snapshot options, TestKit.advance, rehearse()",
+      "fix": "example",
+      "fixDetail": "Each gap is filled by the fix for its own mistake above; restartWithBackoff's TSDoc also says the mailbox keeps what arrives while it waits"
+    }
+  ],
+  "oneRunOnly": [
+    {
+      "task": "1-backoff-worker",
+      "run": "haiku-2",
+      "what": "Looked for SystemEvent in dist/events.d.ts; it is in dist/types.d.ts"
+    },
+    {
+      "task": "2-asking-actors",
+      "run": "sonnet-3",
+      "what": "An unneeded cast to a narrower ActorRef"
+    },
+    {
+      "task": "3-cart",
+      "run": "sonnet-3",
+      "what": "Awaited an ask on a kit before settle, which hung, then dropped the testkit"
+    },
+    {
+      "task": "3-cart",
+      "run": "haiku-3",
+      "what": "Spawned two carts under one name: ActorNameError, fixed at once"
+    },
+    {
+      "task": "4-sharded-counter",
+      "run": "haiku-2",
+      "what": "Asks sent the tick a graceful leave resolved were routed to the departed node for 1 ms and lost; most of its 46 turns"
+    },
+    {
+      "task": "5-rehearsal",
+      "run": "haiku-3",
+      "what": "Concluded from package.json's files that the README isn't shipped, and rebuilt the API from .d.ts and compiled JS; 34 turns"
+    },
+    {
+      "task": "5-rehearsal",
+      "run": "haiku-3",
+      "what": "Narrowed a JsonValue reply with Array.isArray: TS2339"
+    },
+    {
+      "task": "5-rehearsal",
+      "run": "haiku-3",
+      "what": "Cast setup's EntityType as never"
+    },
+    {
+      "task": "5-rehearsal",
+      "run": "sonnet-3",
+      "what": "A hand-written ActorDef literal instead of actor(): TS7006, then casts"
+    },
+    {
+      "task": "6-backstage",
+      "run": "haiku-1",
+      "what": "Cast ctx.child(name) to the child's ActorRef type after an extra lookup"
+    }
+  ]
+}

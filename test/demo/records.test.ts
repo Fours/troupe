@@ -57,6 +57,7 @@ describe("the write-up's record links", () => {
     '0045': 'browser',
     '0046': 'next',
     '0047': 'next',
+    '0048': 'next',
   };
   it('cite every record from 0033 on in the Rehearsal section', () => {
     const section = (id: string) => {

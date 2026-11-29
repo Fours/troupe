@@ -111,7 +111,7 @@ Do these in order. Each one ends with passing tests.
 | T1. The API report | Done | 70a3e63 |
 | T2. Mutation testing | Done | a245e07 |
 | T3. Splitting Rehearsal's complex functions | Done | db8c633 |
-| T4. Audition, round one | Not started | |
+| T4. Audition, round one | Done | |
 | T5. The fixes, the guide for agents, and round two | Not started | |
 | T6. Release | Not started | |
 
@@ -169,9 +169,11 @@ Write [0048](#decision-records), with round one's results.
 
 **Done when:**
 
-- [ ] Each check passes on a reference solution and fails on a broken one, such as a cart that forgets its snapshot
-- [ ] A run's folder holds the package and nothing from the repo, and a test shows it
-- [ ] Round one's results are in 0048: each task's passes, tries and mistakes, and the mistakes made in more than one run
+- [x] Each check passes on a reference solution and fails on a broken one, such as a cart that forgets its snapshot
+- [x] A run's folder holds the package and nothing from the repo, and a test shows it
+- [x] Round one's results are in 0048: each task's passes, tries and mistakes, and the mistakes made in more than one run
+
+Every run passed its check, so round one's findings are its mistakes, not its failures: seventeen made in more than one run, which T5 fixes. The harness needed two fixes on the way, both in 0048. Its sandbox couldn't bind a port, so task 6 was run again, and runs at the same time shared Claude Code's temp folder, so task 6's Haiku runs were run again one at a time, which is now the default. Round two should also let a run read its own saved long outputs, which the sandbox's home-folder deny blocks, though no round one agent tried.
 
 ### T5. The fixes, the guide for agents, and round two
 
@@ -244,3 +246,5 @@ The tasks add these records, as Proposed, and accept them once their tests pass.
 
 
    *Answer (spec review, 2026-11-28): `llms.txt`, on the site and in the package.*
+
+5. **Features Audition suggested, for a later milestone** (T4, 0048). Every run of task 4 wrote its own loop to drive three systems on one `ManualScheduler`, since `settle` and `advance` watch only the kit's own system: a helper in `/testkit` that drives several would remove that. And one run lost asks sent the moment a graceful leave resolved, which the node that left would have handed off: a region could reroute a message for a holder that left gracefully, rather than drop it. T5 documents both as they are.

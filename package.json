@@ -114,7 +114,8 @@
     "api": "npm run build && node scripts/api.ts",
     "deploy": "bash scripts/deploy.sh",
     "rehearse": "npm run build && node scripts/rehearse.ts",
-    "mutate": "node scripts/mutate.ts"
+    "mutate": "node scripts/mutate.ts",
+    "audition": "node scripts/audition.ts"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",

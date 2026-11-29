@@ -67,3 +67,4 @@ When you change a decision, update its record in the same commit as the code.
 | [0045](0045-backstage-embeds-with-a-mount-function-and-react-inside.md) | A page embeds Backstage with `mountBackstage`, from an entry point that has React inside it | Accepted | 5 |
 | [0046](0046-the-api-is-a-committed-report.md) | The public API's shape is a committed report, checked in CI, and a change to it is a reviewed commit | Accepted | 6 |
 | [0047](0047-mutation-testing-on-demand.md) | Mutation testing covers the invariants and the actor core, where Rehearsal reaches least, and runs on demand, not on every push | Accepted | 6 |
+| [0048](0048-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Proposed | 6 |

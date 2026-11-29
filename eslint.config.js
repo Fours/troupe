@@ -22,6 +22,8 @@ export default tseslint.config(
       'playwright-report/',
       'mutation/',
       '.stryker-tmp/',
+      // Audition's runs: agents' transcripts and solutions, never ours (0048).
+      'audition/runs/',
     ],
   },
   js.configs.recommended,

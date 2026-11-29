@@ -10,3 +10,5 @@ playwright-report
 docs/decisions/data/0040-runs-*
 mutation
 .stryker-tmp
+# Audition's runs: agents' transcripts and solutions, never ours (0048).
+audition/runs

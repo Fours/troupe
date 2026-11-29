@@ -818,7 +818,13 @@ export function WriteUp({ data }: { data: WriteupData }) {
               made <code>&lt;=</code>, and runs the tests that reach it. Every change they miss gets
               a stronger test, or is written down as one no input could tell apart from the code. It
               found a false alarm in the order check, raised when a client sent one message twice{' '}
-              <Record id="0047" />. After that, the roadmap’s later ideas, none of them scheduled:
+              <Record id="0047" />. And the docs are checked by the readers most likely to use them
+              now: coding agents. Agents given only the npm package and a task, such as a cart that
+              survives a restart, all passed tests they never saw, but on the way they awaited asks
+              between actors, kept refs in state and tested on real time. Most never read the
+              README’s pitfalls, which their tools cut to its first 2 KB, and read the type
+              declarations instead, so that’s where the warnings are going <Record id="0048" />.
+              After that, the roadmap’s later ideas, none of them scheduled:
             </p>
             <ul className="wu-list">
               <li>A dispatcher on worker threads, for actors that are heavy on CPU.</li>

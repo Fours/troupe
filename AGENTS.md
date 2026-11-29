@@ -60,6 +60,12 @@ npm run api         # builds, then rewrites the API reports in docs/api/ (0046)
 npm run mutate      # Stryker on the invariants and the actor core, a score per file (0047):
                     # --target invariants|core, --incremental, --record. Minutes, never in CI
                     # on a push; the Mutation workflow runs it on demand
+npm run audition    # Audition (0048): claude -p on each task in audition/tasks/, in a clean folder
+                    # with the npm package alone, then the hidden check: --round n, --tasks,
+                    # --models sonnet,haiku, --runs, --tarball x.tgz (default 1.0.0 from npm),
+                    # --reference and --broken (the harness's dry runs), --probe (the sandbox),
+                    # --concurrency (1 by default, see 0048).
+                    # Uses your Claude login and real tokens: never in CI
 scripts/smoke-published.sh [version|tgz]  # the README's quick start and Rehearsal example from npm,
                                           # in Docker, on Node 22, 24 and 26
 npm run deploy      # the demo site to troupe.kylewillett.com; needs AWS, see DEPLOY.md
@@ -191,6 +197,8 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     journal afterwards: every acknowledged sale there, no two incarnations of a
                     show writing at once. rehearse.test.ts runs scripts/rehearse.ts
                     backstage-ui/ tests the Backstage UI's store and diff, with no browser
+                    audition/ runs each Audition check on its reference and broken solutions, and
+                    scripts/audition.test.ts shows a run's folder holds the package alone
 backstage/          the Backstage UI (React, plain CSS), with its own tsconfig for the browser.
                     Ships only as built files. npm run build puts index.html and src/standalone/,
                     the page serveBackstage serves, in dist/backstage-ui/, and src/mount.tsx, the
@@ -244,6 +252,7 @@ scripts/            run by Node with type stripping: write-sql.ts ships table SQ
                     cluster-smoke.ts the Docker Compose demo,
                     rehearse.ts npm run rehearse, across worker processes,
                     mutate.ts npm run mutate, with vitest.mutate.config.ts (0047),
+                    audition.ts npm run audition, a run's clean folder, sandbox and check (0048),
                     record-runs.ts the planted bugs' failing runs for /rehearsal/ (0044),
                     smoke-published.sh runs the quick start and the Rehearsal example against
                     the published package,
@@ -251,6 +260,10 @@ scripts/            run by Node with type stripping: write-sql.ts ships table SQ
                     (0033),
                     deploy.sh deploys the demo site (DEPLOY.md)
 deploy/             the deployer's IAM policy
+audition/           Audition (0048): tasks/, each a prompt as a user would write it; checks/, each
+                    a test of a solution's behaviour that agents never see, with lib.ts; and
+                    reference/ and broken/, a solution per task that its check must pass and one it
+                    must fail. runs/ (ignored) holds each run's transcript, solution and summary
 bench/              the benchmark (0019), run by Node with type stripping against dist/; results
                     go in bench/results/ (ignored) or, for a recorded run, docs/decisions/data/.
                     cluster.ts has the cluster rows: the bench joins bench/peer.ts, or three
