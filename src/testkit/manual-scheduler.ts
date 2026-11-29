@@ -35,7 +35,9 @@ const OPTION_KEYS = new Set(['startTime', 'maxSteps']);
  * of your own that runs what's ready and lets real promises, such as async receives and the
  * in-memory backends' calls, settle in between, as below. Give each system its own
  * `seededRandom`, and the in-memory shard store and journal `clock: () => scheduler.now()`, so
- * the whole run is on virtual time.
+ * the whole run is on virtual time. Virtual time isn't free: each due time costs a few real
+ * event-loop turns, so three nodes that heartbeat every second take real seconds to advance by
+ * minutes. Advance as far as a test needs, or `until` what it waits for.
  *
  * @example
  * ```ts
@@ -57,15 +59,17 @@ const OPTION_KEYS = new Set(['startTime', 'maxSteps']);
  * }
  *
  * // Moves virtual time on by `ms`, running each timer at its due time, as kit.advance does.
+ * // Two calls can overlap, such as a test's and one inside a helper that waits, so each step
+ * // goes no earlier than now: advanceTo throws if asked to go back.
  * async function advance(ms: number): Promise<void> {
  *   const target = scheduler.now() + ms;
  *   await drain();
  *   for (let next = scheduler.nextTimerAt(); next !== undefined && next <= target; ) {
- *     scheduler.advanceTo(next);
+ *     scheduler.advanceTo(Math.max(next, scheduler.now()));
  *     await drain();
  *     next = scheduler.nextTimerAt();
  *   }
- *   scheduler.advanceTo(target);
+ *   scheduler.advanceTo(Math.max(target, scheduler.now()));
  *   await drain();
  * }
  *

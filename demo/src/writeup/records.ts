@@ -54,6 +54,7 @@ export const RECORDS = {
   '0047': '0047-mutation-testing-on-demand',
   '0048': '0048-audition',
   '0049': '0049-a-scenario-can-declare-faults-and-history-entries-of-its-own',
+  '0050': '0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

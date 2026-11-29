@@ -34,6 +34,13 @@ export interface Violation {
   readonly nodes?: readonly string[];
   /** The entity, as `<type>/<id>`. */
   readonly entity?: string;
+  /**
+   * Why this is a stated limit rather than a bug, if it is: the run's {@link Run.expected} holds
+   * it, apart from its violations, and it never fails a seed (decision 0050). An invariant sets it
+   * for something its system is documented not to promise, such as an agent run that gives up
+   * once its retries have run out.
+   */
+  readonly expected?: string;
 }
 
 /** Something every run of a scenario must keep to, checked against its history. */
@@ -54,7 +61,8 @@ export interface Invariant {
    * import type { Invariant, Violation } from '@kylewillett/troupe/rehearsal';
    *
    * // A counter's count never drops: each answer is at least every answer for the same counter
-   * // that completed before this operation began.
+   * // that completed before this operation began. It looks only at counters' operations, by
+   * // type, since another entity type's ids and replies mean something else.
    * const countNeverDrops: Invariant = {
    *   name: 'countNeverDrops',
    *   check(history) {
@@ -63,7 +71,7 @@ export interface Invariant {
    *     const found: Violation[] = [];
    *     for (const e of history) {
    *       // Skip the kinds it doesn't use, since a later version can add some.
-   *       if (e.kind === 'invoke') {
+   *       if (e.kind === 'invoke' && e.entity.type === 'counter') {
    *         began.set(e.op, { id: e.entity.id, floor: highest.get(e.entity.id) ?? 0 });
    *       } else if (e.kind === 'complete' && e.outcome === 'ok' && typeof e.reply === 'number') {
    *         const op = began.get(e.op);
@@ -1135,15 +1143,19 @@ export function pastTheMargin(history: History): boolean {
 }
 
 /**
- * Checks every invariant against a history. An overlap `oneLiveInstance` finds in a run past the
- * margin is `expected`, as long as `acknowledgedWritesKept` and `noStaleReads` are checked and
- * pass: the journal held, as 0013 promises it will.
+ * Checks every invariant against a history. A violation its invariant marks `expected` is
+ * expected (decision 0050). So is an overlap `oneLiveInstance` finds in a run past the margin, as
+ * long as `acknowledgedWritesKept` and `noStaleReads` are checked and pass: the journal held, as
+ * 0013 promises it will.
  */
 export function checkInvariants(
   list: readonly Invariant[],
   history: History,
 ): { violations: Violation[]; expected: Violation[] } {
-  const violations = list.flatMap((inv) => [...inv.check(history)]);
+  const found = list.flatMap((inv) => [...inv.check(history)]);
+  // What an invariant says is expected is set apart whatever else the run found (decision 0050).
+  const stated = found.filter((v) => v.expected !== undefined);
+  const violations = found.filter((v) => v.expected === undefined);
   const names = new Set(list.map((inv) => inv.name));
   const journalHeld =
     names.has('acknowledgedWritesKept') &&
@@ -1151,9 +1163,9 @@ export function checkInvariants(
     !violations.some(
       (v) => v.invariant === 'acknowledgedWritesKept' || v.invariant === 'noStaleReads',
     );
-  if (!journalHeld || !pastTheMargin(history)) return { violations, expected: [] };
+  if (!journalHeld || !pastTheMargin(history)) return { violations, expected: stated };
   return {
     violations: violations.filter((v) => v.invariant !== 'oneLiveInstance'),
-    expected: violations.filter((v) => v.invariant === 'oneLiveInstance'),
+    expected: [...violations.filter((v) => v.invariant === 'oneLiveInstance'), ...stated],
   };
 }

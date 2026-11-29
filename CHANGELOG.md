@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
+## Unreleased
+
+For Steadfast's milestone 4, which rehearses agent runs on one node. Nothing that worked in 1.1.0 changes.
+
+- `/rehearsal`: `SetupContext.scheduler` is the incarnation's clock, the one its system's timers and `ctx.now()` run on, for code on the node that reads time or waits outside an actor. It drifts and pauses with the node, and a killed incarnation's timers never fire. It reads time and sets timers, and can't pause or change the clock ([0050](https://github.com/Fours/troupe/blob/main/docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
+- `Violation.expected`: an invariant can say a violation is a stated limit rather than a bug, and why. The run reports it in `Run.expected` beside the lease overlaps past the margin, a seed never fails on it, and `SeedResult.expected` and `RehearsalReport.expected` count it ([0050](https://github.com/Fours/troupe/blob/main/docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
+
 ## 1.1.0 (2026-11-29)
 
 For Steadfast, and anyone rehearsing actors that call something outside the cluster: faults and history entries of a scenario's own. Nothing that worked in 1.0.0 changes, except the plans one-host scenarios draw.

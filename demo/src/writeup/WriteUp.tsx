@@ -594,7 +594,9 @@ export function WriteUp({ data }: { data: WriteupData }) {
               add faults of its own to the plan, such as an outside service that rate limits or
               hangs, and they’re drawn, shrunk and replayed with the cluster’s, while notes of its
               own in the history tell its invariants what happened outside the journal{' '}
-              <Record id="0049" />. Getting there tightened a few public pieces on the way: the JSON
+              <Record id="0049" />. Its code on a node runs on the node’s own clock, and its
+              invariants can say which endings are a stated limit rather than a bug, counted apart{' '}
+              <Record id="0050" />. Getting there tightened a few public pieces on the way: the JSON
               check that events use is now yours to call <Record id="0037" />, a piped ask with a
               signal ends on the scheduler <Record id="0038" />, and a failure can ask for a longer
               backoff <Record id="0041" />.
@@ -827,8 +829,12 @@ export function WriteUp({ data }: { data: WriteupData }) {
               survives a restart, all passed tests they never saw, but on the way they awaited asks
               between actors, kept refs in state and tested on real time. Most never read the
               README’s pitfalls, which their tools cut to its first 2 KB, and read the type
-              declarations instead, so that’s where the warnings are going <Record id="0048" />.
-              After that, the roadmap’s later ideas, none of them scheduled:
+              declarations instead. So the warnings went there, with examples that are typechecked,
+              beside a short guide for agents, <code>llms.txt</code>. In a second round, every agent
+              read the guide, and most of the first round’s mistakes weren’t made again. The
+              examples were copied almost word for word, the one flaw in them included, so an
+              example has to be right <Record id="0048" />. After that, the roadmap’s later ideas,
+              none of them scheduled:
             </p>
             <ul className="wu-list">
               <li>A dispatcher on worker threads, for actors that are heavy on CPU.</li>

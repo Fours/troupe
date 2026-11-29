@@ -45,7 +45,7 @@ export interface SeedResult {
   readonly violations: readonly Violation[];
   /** The ones that made it fail: not ignored. */
   readonly failing: readonly Violation[];
-  /** How many overlaps were `expected`, past the lease's margin with the journal holding. */
+  /** How many of its run's violations were `expected`: a stated limit, not a bug (`Run.expected`). */
   readonly expected: number;
   /** Whether two runs gave the same history, if this seed was run twice. */
   readonly deterministic?: boolean;
@@ -89,7 +89,7 @@ export interface RehearsalReport {
   readonly failures: readonly Failure[];
   /** How many seeds each invariant found a violation in, ignored ones included. */
   readonly failing: Readonly<Record<string, number>>;
-  /** How many seeds had overlaps reported as `expected`. */
+  /** How many seeds had violations reported as `expected` (`Run.expected`). */
   readonly expected: number;
   /** Seeds whose two runs differed. Each one is a bug: a run must be a pure function of its seed. */
   readonly nondeterministic: readonly number[];
@@ -377,7 +377,12 @@ export interface Replayed {
   readonly recorded: { readonly invariant: string; readonly message: string } | undefined;
   /** The violation the run found that matched, if one did. */
   readonly found: Violation | undefined;
-  /** What happened, in a sentence or two. */
+  /**
+   * What happened, in a sentence or two. It starts `reproduced: <invariant>: <message>` when the
+   * run found the recorded violation, `reproduced: the run passed, ...` when the line recorded a
+   * pass and the run passed, and `didn't reproduce: ...` otherwise, with why. A test should check
+   * `reproduced` and `found`, which don't depend on the wording.
+   */
   readonly message: string;
 }
 

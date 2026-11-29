@@ -489,6 +489,7 @@ export interface SetupContext {
     readonly inc: number;
     readonly node: string;
     readonly note: (name: string, data?: JsonValue) => void;
+    readonly scheduler: Scheduler;
     readonly system: ActorSystem;
 }
 
@@ -532,6 +533,7 @@ export interface StopEntry {
 // @public
 export interface Violation {
     readonly entity?: string;
+    readonly expected?: string;
     readonly invariant: string;
     readonly message: string;
     readonly nodes?: readonly string[];
@@ -569,6 +571,7 @@ Declarations this entry point's API names that it doesn't export itself.
 // NoStaleReadsOptions: exported by @kylewillett/troupe/rehearsal
 // Persistence: exported by @kylewillett/troupe/persistence
 // RecoversOptions: exported by @kylewillett/troupe/rehearsal
+// Scheduler: exported by @kylewillett/troupe
 
 declare function acknowledgedWritesKept(opts?: AcknowledgedWritesOptions): Invariant;
 

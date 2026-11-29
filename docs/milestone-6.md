@@ -112,7 +112,7 @@ Do these in order. Each one ends with passing tests.
 | T2. Mutation testing | Done | a245e07 |
 | T3. Splitting Rehearsal's complex functions | Done | db8c633 |
 | T4. Audition, round one | Done | 0920478 |
-| T5. The fixes, the guide for agents, and round two | In progress | |
+| T5. The fixes, the guide for agents, and round two | Done | |
 | T6. Release | Not started | |
 
 ### T1. The API report
@@ -185,8 +185,10 @@ Every run passed its check, so round one's findings are its mistakes, not its fa
 
 - [x] Each mistake 0048 lists has a fix, or a reason it doesn't
 - [x] `llms.txt` is in the tarball and in the site's build, and `test/readme.test.ts` typechecks and runs its code
-- [ ] Round two's results are in 0048, beside round one's, and 0048 says what helped and what didn't
-- [ ] The write-up cites 0046, 0047 and 0048
+- [x] Round two's results are in 0048, beside round one's, and 0048 says what helped and what didn't
+- [x] The write-up cites 0046, 0047 and 0048
+
+Round two ran on 9eb1bc9, the fixes and `llms.txt` committed first so the record could name the build. Every run read `llms.txt`, and of round one's seventeen mistakes, fourteen weren't made again. Three were: an awaited ask, in two runs that read the warning and chose it; `any` in one test helper; and the compiled JS, read in five runs, a grep or two each. Round two's own mistakes in more than one run were fixed after it, in the same places, and no round has tested those. Task 6 got slower, since the guide had no system on real time, which it now has. 0048 has the rest, and what a round three's harness needs.
 
 ### T6. Release
 

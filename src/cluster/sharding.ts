@@ -82,6 +82,10 @@ export interface Sharding {
    * calls it with the same `type` and `shardCount`. It returns an {@link EntityType}, whose `ref`
    * reaches any entity by id from this node.
    *
+   * Let `M` and `S` be inferred, and annotate the result as `EntityType<M>` if you like. Given
+   * explicitly, `S` is the entity definition's state, which for a `persistentActor` is
+   * `PersistentState<S>`, not the state its events fold to.
+   *
    * @example
    * ```ts
    * import { actor, type ActorRef } from '@kylewillett/troupe';

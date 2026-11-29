@@ -24,6 +24,7 @@ import { safeLogger, silentLogger, type Logger } from '../logger.js';
 import type { Persistence } from '../persistence/types.js';
 import { createSystem, type SystemHandle } from '../system.js';
 import { ManualScheduler } from '../testkit/manual-scheduler.js';
+import type { Scheduler } from '../scheduler.js';
 import type { ActorRef, ActorSystem, SystemEvent } from '../types.js';
 import { NodeClock, throughClock } from './clock.js';
 import { simulatedDatabase, type DatabaseClient, type SimulatedDatabase } from './database.js';
@@ -107,6 +108,13 @@ export interface SetupContext {
   readonly client: boolean;
   /** The incarnation's actor system, on its own clock. */
   readonly system: ActorSystem;
+  /**
+   * The incarnation's clock, the one its system's timers and `ctx.now()` run on, for code on the
+   * node that reads time or waits outside an actor: a store's clock, a client that's slow to
+   * answer (decision 0050). It drifts and pauses with the node, and its timers die with the
+   * incarnation, as the process's would.
+   */
+  readonly scheduler: Scheduler;
   /** The node's place in the cluster. */
   readonly cluster: Cluster;
   /** The run's database, as this incarnation reaches it. */
@@ -234,9 +242,11 @@ export interface Run {
   /** What the invariants found. */
   readonly violations: readonly Violation[];
   /**
-   * Overlaps `oneLiveInstance` found in a run whose clocks went past the lease's margin, which
-   * decision 0029 says it can't promise against, while the journal held: no acknowledged write
-   * lost and no stale read. Counted apart, since they're a stated limit rather than a bug.
+   * What the invariants found that's a stated limit rather than a bug, counted apart: the
+   * violations an invariant marked {@link Violation.expected} (decision 0050), and overlaps
+   * `oneLiveInstance` found in a run whose clocks went past the lease's margin, which decision
+   * 0029 says it can't promise against, while the journal held: no acknowledged write lost and no
+   * stale read.
    */
   readonly expected: readonly Violation[];
   /**
@@ -800,6 +810,7 @@ class World {
       inc,
       client: slot.client,
       system: handle.system,
+      scheduler: nodeScheduler(clock),
       cluster,
       db: { persistence: () => client.persistence },
       faults: this.#nodeFaults(incarnation),
@@ -1163,4 +1174,18 @@ const RECORDED_CALLS = new Set(['journal.append', 'shards.acquire', 'shards.rele
 
 function isTimeout(error: unknown): boolean {
   return error instanceof Error && error.name === 'AskTimeoutError';
+}
+
+/**
+ * The incarnation's clock as setup sees it: reading time and setting timers, never pausing it or
+ * changing its rate, which only the plan does (decision 0050).
+ */
+function nodeScheduler(clock: NodeClock): Scheduler {
+  return Object.freeze({
+    now: () => clock.now(),
+    runSoon: (task: () => void) => {
+      clock.runSoon(task);
+    },
+    setTimer: (task: () => void, delayMs: number) => clock.setTimer(task, delayMs),
+  });
 }

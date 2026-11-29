@@ -67,5 +67,6 @@ When you change a decision, update its record in the same commit as the code.
 | [0045](0045-backstage-embeds-with-a-mount-function-and-react-inside.md) | A page embeds Backstage with `mountBackstage`, from an entry point that has React inside it | Accepted | 5 |
 | [0046](0046-the-api-is-a-committed-report.md) | The public API's shape is a committed report, checked in CI, and a change to it is a reviewed commit | Accepted | 6 |
 | [0047](0047-mutation-testing-on-demand.md) | Mutation testing covers the invariants and the actor core, where Rehearsal reaches least, and runs on demand, not on every push | Accepted | 6 |
-| [0048](0048-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Proposed | 6 |
+| [0048](0048-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Accepted | 6 |
 | [0049](0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md) | A scenario can declare faults and history entries of its own, which Rehearsal draws, shrinks and replays with its own | Accepted | 6 |
+| [0050](0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md) | Setup gets its incarnation's clock, and an invariant can mark a violation expected | Accepted | 6 |

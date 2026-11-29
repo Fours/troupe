@@ -43,6 +43,12 @@ export interface ActorRef<M> {
    * time (decision 0010). Outside an actor, as in a test, awaiting is fine, once something drives
    * the scheduler: on a test kit, `await kit.settle()` before awaiting the reply.
    *
+   * Two things follow from piping. Other messages run while the reply is on its way, so a check
+   * that the reply decides, such as a limit per customer, must count the request as in flight in
+   * state in the same step that sends the ask: there's no stash that holds messages back. And
+   * answer the `replyTo` you carried even when the piped ask failed, with the nearest reply the
+   * protocol has, or your own caller waits out its timeout.
+   *
    * Asking an actor that has stopped times out rather than failing fast, because a remote ref
    * can't know either (decision 0009).
    *
@@ -219,7 +225,12 @@ export interface ActorContext<M> {
    * @throws TypeError if `ref` isn't an actor of this system.
    */
   unwatch(ref: AnyRef): void;
-  /** The child with this name, until it has terminated. */
+  /**
+   * The child with this name, until it has terminated. It's an `AnyRef`, since a parent's children
+   * can each have a protocol of their own: to send to one, give it the protocol you spawned it
+   * with, `ctx.child('till-1') as ActorRef<TillMsg> | undefined`. That's how a parent reaches its
+   * children with no refs in its state.
+   */
   child(name: string): AnyRef | undefined;
   /** The children that haven't terminated yet, in spawn order. */
   children(): readonly AnyRef[];

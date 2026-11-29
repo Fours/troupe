@@ -81,7 +81,7 @@ await system.terminate();
 - **`receive(state, msg, ctx)`** returns the next state, either directly or as a promise.
 - **`onSignal(state, signal, ctx)`** is optional. It handles `preRestart`, `postStop`, and `terminated` for actors this one watches.
 
-**State is a plain value:** data, not functions or class instances. Refs carry functions, so keep them out of state too: a parent finds its children with `ctx.child(name)`. Persistent actors snapshot state, and the milestone 3 inspector displays it, so this rule matters.
+**State is a plain value:** data, not functions or class instances. Refs carry functions, so keep them out of state too: a parent finds its children with `ctx.child(name)`, an `AnyRef` it gives the child's protocol: `ctx.child('till-1') as ActorRef<TillMsg> | undefined`. Persistent actors snapshot state, and the milestone 3 inspector displays it, so this rule matters.
 
 Protocols are discriminated unions, and TypeScript checks that `receive` handles every case. There's no "unhandled message".
 
@@ -610,6 +610,8 @@ Rehearsal's faults are on what Troupe simulates. Your actors may call something 
 - **In a plan,** one is `{ at, own: 'providerDown', node, ms, data }`, plain JSON like any other fault.
 - **Carrying it out is your code's part.** Wrap what your actors call, in `setup`, so it fails while a fault is under way: `faults.active()` lists the own faults under way on the node now, and `faults.on((fault, phase) => ...)` hears each `begin` and `end`, on the node's clock, so a paused node hears it when it wakes. A fault outlives a kill, as a provider's outage would, so a restarted node finds it in `active()`.
 - **Notes.** `note(name, data)`, also from `setup`'s context, adds `{ kind: 'note', time, node, inc, name, data }` to the history, for invariants to read what happened outside the journal, such as each call to the provider and how it ended.
+- **The node's clock.** `scheduler`, also from `setup`'s context, is the incarnation's clock, the one its actors' timers run on. Give it to a stand-in that takes time to answer, or to a store that reads the time, so it drifts and pauses with the node and dies with it ([0050](docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
+- **Expected violations.** An invariant can mark a violation `expected`, with why: something your system documents it doesn't promise, such as a call that gives up once its retries run out. The run reports it in `run.expected`, apart from its violations, and it fails no seed ([0050](docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
 - **One node is enough.** With a single host, node faults land on it, and every kill is a restart of the whole system.
 
 ### What Rehearsal doesn't simulate
@@ -622,7 +624,7 @@ Rehearsal's faults are on what Troupe simulates. Your actors may call something 
 ## Pitfalls
 
 - **Don't await an `ask` inside `receive` to an actor that might ask you back.** An async `receive` holds the mailbox until it settles. If the other actor asks this one in turn, neither can answer until the ask times out. Use `pipeToSelf` for requests between actors: the mailbox stays open while the reply is on its way. Under the testkit, a piped ask also runs entirely on virtual time ([0010](docs/decisions/0010-piped-asks-stay-on-the-scheduler.md)). An awaited ask that can only time out makes `settle` throw. And a rejected awaited ask is a throw in `receive`, which the default supervision answers by stopping the actor for good. A piped one arrives as `{ ok: false, error }`, a message like any other.
-- **Keep refs, `Map`, `Set` and class instances out of state.** State is what JSON can hold. Carry a `replyTo` through the messages instead, and find children with `ctx.child(name)`.
+- **Keep refs, `Map`, `Set` and class instances out of state.** State is what JSON can hold. Carry a `replyTo` through the messages instead, and find children with `ctx.child(name)`, cast to the protocol you spawned them with.
 - **Timers keep a Node process alive.** A system with active timers stops Node from exiting until you call `system.terminate()`, which cancels them.
 
 ## Backstage

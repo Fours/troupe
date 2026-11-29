@@ -6,9 +6,9 @@
 
 1. **An actor is a state and a reducer.** `actor({ initial, receive })` defines one. `receive(state, msg, ctx)` returns the next state. Spawn it with `system.spawn(def, name, { supervision })`, and you get an `ActorRef<M>`, the only way to reach it.
 2. **One message at a time.** If `receive` returns a promise, the actor takes no other message until it settles.
-3. **State is plain data:** what JSON can hold. No refs, `Map`, `Set`, `Date` or class instances. Carry a `replyTo` in the message, keep sets as arrays or records, and find children with `ctx.child(name)`.
+3. **State is plain data:** what JSON can hold. No refs, `Map`, `Set`, `Date` or class instances. Carry a `replyTo` in the message, keep sets as arrays or records, and find children with `ctx.child(name)`, an `AnyRef` you give the protocol you spawned it with: `ctx.child('till-1') as ActorRef<TillMsg> | undefined`.
 4. **`tell` never throws,** and an undeliverable message becomes a dead letter. `ref.ask<R>((replyTo) => msg, { timeoutMs })` sends a message carrying a temporary ref, and resolves with the first reply.
-5. **Between actors, pipe an ask, never await it.** `ctx.pipeToSelf(other.ask(...), (result) => msg)` keeps the mailbox open, and the reply, or the failure as `{ ok: false, error }`, arrives as a message. An awaited ask blocks the mailbox, so two actors that ask each other wait out the timeout, and a rejected one is a throw in `receive`.
+5. **Between actors, pipe an ask, never await it.** `ctx.pipeToSelf(other.ask(...), (result) => msg)` keeps the mailbox open, and the reply, or the failure as `{ ok: false, error }`, arrives as a message. An awaited ask blocks the mailbox, so two actors that ask each other wait out the timeout, and a rejected one is a throw in `receive`. Other messages run while a piped reply is on its way, and there's no stash, so a check the reply decides, such as a limit per customer, counts the request as in flight in state in the same step. Answer the `replyTo` you carry even when the ask failed.
 6. **A throw in `receive` is a failure,** and supervision decides what happens: `supervise.stop()` (the default, for good), `resume()`, `restart({ maxRestarts, withinMs })` or `restartWithBackoff({ minMs, maxMs, randomFactor })`. A restart runs `initial` again, keeps the mailbox and the ref, and drops only the message it failed on.
 
 ## Entry points
@@ -20,6 +20,8 @@
 - `@kylewillett/troupe/cluster`: `joinCluster`, `inMemoryNetwork`, `inMemoryShardStore`, and `EntityType`, what `cluster.sharding.init` returns. `/cluster/tcp` and `/cluster/postgres` for real nodes.
 - `@kylewillett/troupe/rehearsal`: `scenario`, `rehearse`, `replay`, `invariants`, and the types `Invariant` and `Violation`.
 - `@kylewillett/troupe/backstage/server`: `serveBackstage(system, { port })`, the inspector over HTTP.
+
+Each entry point's `dist/<path>/index.d.ts` re-exports names from files beside it: the core's types are in `dist/types.d.ts` (`SystemEvent` too), `supervise` in `dist/supervision.d.ts`, the testkit in `dist/testkit/kit.d.ts`, `manual-scheduler.d.ts` and `probe.d.ts`, `persistentActor` in `dist/persistence/actor.d.ts`, sharding in `dist/cluster/sharding.d.ts` and `membership.d.ts`, and Rehearsal in `dist/rehearsal/scenario.d.ts`, `invariants.d.ts`, `rehearse.d.ts` and `history.d.ts`. Their TSDoc and this guide say what the code does: there's no need to read `dist/**/*.js`.
 
 ## Two actors that ask each other
 
@@ -76,10 +78,10 @@ const orders = (inventory: ActorRef<StockMsg>) =>
 
 `createTestKit({ seed })` gives a system on virtual time, with probes. Nothing runs until you call `kit.settle()`, which runs everything that can happen with no time passing, and `kit.advance(ms)` moves time, firing timers, backoffs, ask timeouts and projections' polls at their due times. Tests are instant and the same every run. So no `Date.now`, sleeps, `vi.waitFor` or polling loops, and never lower a production setting such as `pollMs` to make a test faster.
 
-- Make a kit per test, in `beforeEach`, and `await kit.shutdown()` in `afterEach`: probe names are unique per kit, and a shut kit can't be used.
-- A probe records what it's sent. Settle or advance first, then assert: `probe.expectMessage(value)`, `expectNoMessage()`, `messages()`.
+- Make a kit per test, in `beforeEach`, and `await kit.shutdown()` in `afterEach`: probe names are unique per kit, and a shut kit can't be used. Make each probe once per test, not per message: `kit.probe()` with no name generates one, never `Math.random()`.
+- A probe records what it's sent. Settle or advance first, then assert: `probe.expectMessage(value)`, `expectNoMessage()`, `messages()`. Each of them takes what it returns, so a second `messages()` gives only what arrived since.
 - An ask from a test resolves only once the kit runs: start it, `await kit.settle()`, then await it.
-- `kit.events` has every `SystemEvent`, which narrows by `type`: no casts needed.
+- `kit.events` has every `SystemEvent`, which narrows by `type`: no casts needed. Every event also has `seq` and `at`, its time on the kit's clock, from a wrapper around the union.
 
 ```ts
 const kit = createTestKit({ seed: 1 });
@@ -162,20 +164,56 @@ await cartKit.shutdown();
 
 `projection({ name, persistence, tag, handle })` follows a tag through the journal, at least once, and is an actor to spawn and supervise. Under the testkit, `kit.advance(pollMs)` runs its next poll.
 
+## On real time
+
+Outside tests, a system runs on real time. A parent spawns its children, supervised, in `initial`, and its timers are keyed: `startPeriodic` and `startSingle` replace a timer with the same key. Terminate the system when you're done, since timers keep Node running. For the inspector, `const server = await serveBackstage(system, { port: 0 })` serves Backstage at `server.url`. Stop with `await server.close()` in a `try`, and `await system.terminate()` in its `finally`.
+
+```ts
+import { createActorSystem } from '@kylewillett/troupe';
+
+type TillMsg = { type: 'sell'; amount: number };
+type ShopMsg = { type: 'tick' };
+
+const till = actor<TillMsg, { takings: number }>({
+  initial: { takings: 0 },
+  receive: (state, msg) => ({ takings: state.takings + msg.amount }),
+});
+
+const shopFloor = actor<ShopMsg, { ticks: number }>({
+  initial: (ctx) => {
+    for (const name of ['till-1', 'till-2']) {
+      ctx.spawn(till, name, { supervision: supervise.restart({ maxRestarts: 3, withinMs: 60_000 }) });
+    }
+    ctx.timers.startPeriodic('tick', { type: 'tick' }, 1_000);
+    return { ticks: 0 };
+  },
+  receive(state, _msg, ctx) {
+    const name = state.ticks % 2 === 0 ? 'till-1' : 'till-2';
+    const next = ctx.child(name) as ActorRef<TillMsg> | undefined;
+    next?.tell({ type: 'sell', amount: 5 });
+    return { ticks: state.ticks + 1 };
+  },
+});
+
+const live = createActorSystem({ name: 'shop' });
+live.spawn(shopFloor, 'shop-floor');
+await live.terminate(); // at once here; a server would run until SIGINT
+```
+
 ## Clusters in one process
 
-Several nodes on one `ManualScheduler`, an `inMemoryNetwork({ scheduler })`, one `inMemoryShardStore({ clock: () => scheduler.now() })` and one journal. Without that clock, leases expire in real time. Give each node's `createActorSystem` the scheduler, its own `random: seededRandom(n)`, and `logger: silentLogger`. The testkit's `settle` and `advance` watch one system, so drive the nodes with a loop of your own: `ManualScheduler`'s TSDoc has `drain`, `advance` and `until`, ready to copy. `cluster.whenUp`, `cluster.leave()` and `system.terminate()` run on the scheduler's timers, so they resolve only while you advance time. `cluster.sharding.init({ type, entity: (id) => def, shardCount })` returns an `EntityType<M>`, whose `ref(id)` reaches the entity from any node. Ask entities with a timeout, and retry around a node leaving.
+Several nodes on one `ManualScheduler`, an `inMemoryNetwork({ scheduler })`, one `inMemoryShardStore({ clock: () => scheduler.now() })` and one journal. Without that clock, leases expire in real time. Give each node's `createActorSystem` the scheduler, its own `random: seededRandom(n)`, and `logger: silentLogger`. The testkit's `settle` and `advance` watch one system, so drive the nodes with a loop of your own: `ManualScheduler`'s TSDoc has `drain`, `advance` and `until`, ready to copy. `cluster.whenUp`, `cluster.leave()` and `system.terminate()` run on the scheduler's timers, so they resolve only while you advance time. `cluster.sharding.init({ type, entity: (id) => def, shardCount })`, with its types left to inference, returns an `EntityType<M>`, whose `ref(id)` reaches the entity from any node. Ask entities with a timeout, and retry around a node leaving.
 
 ## Rehearsal
 
-`scenario({ nodes, clients, setup, workload, faults, invariants })`, then `rehearse(s, { seeds: { from: 1, count: 100 } })`. Each failure is shrunk for the first invariant in the `invariants` list that its run violated, so list your own first to get its replay line, and `report.failing` counts seeds per invariant. An invariant is `{ name, check(history) }`, a pure function of the run's history:
+`scenario({ nodes, clients, setup, workload, faults, invariants })`, then `rehearse(s, { seeds: { from: 1, count: 100 } })`. Each failure is shrunk for the first invariant in the `invariants` list that its run violated, so list your own first to get its replay line, and `report.failing` counts seeds per invariant. Pass `maxFailures: 1` when you want only the first. A scenario's stores come from `setup`'s `db`, never an `inMemoryPersistence()` of its own. `replay(s, line)` gives `reproduced` and `found`, which a test should check rather than `message`'s wording. An invariant is `{ name, check(history) }`, a pure function of the run's history:
 
-- Operations overlap, so compare an answer only with operations that completed before this one was invoked. Comparing in completion order raises false alarms. `Invariant.check`'s TSDoc has an example.
+- Operations overlap, so compare an answer only with operations that completed before this one was invoked. Comparing in completion order raises false alarms. Look only at your entity type's operations, by `entity.type`. `Invariant.check`'s TSDoc has an example.
 - `invariants.acknowledgedWritesKept({ write, kept })`: `kept` must find the write's own event, by an id the write sent. Summing a stream passes a lost write. With no id to find, call it with no options, and it still checks for gaps.
 - Skip history entries you don't use: a minor version can add kinds.
 
 ## More
 
-- [README](README.md): every feature, with runnable examples. Its sections: The testkit, Persistent actors, Clusters, Rehearsal, Pitfalls, Backstage.
+- [README](README.md): every feature, with runnable examples. Its sections: Quick start, Defining actors, The hierarchy, Supervision, Timers and `pipeToSelf`, The testkit, Persistent actors, Clusters, Rehearsal, Pitfalls, Backstage.
 - [How Troupe works](https://troupe.kylewillett.com/how-it-works/): the design, and why.
 - [Changelog](CHANGELOG.md)
