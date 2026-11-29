@@ -1,4 +1,5 @@
-import { ESLint } from 'eslint';
+import { ESLint, Linter } from 'eslint';
+import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { root } from './helpers/exports.js';
 
@@ -66,18 +67,35 @@ describe('lint config', () => {
   });
 
   it('fails a function in src/ with 16 paths through it, and passes one with 15', async () => {
+    // The rule as the config sets it for src/, run on its own: the whole config would build a
+    // TypeScript program for the snippet, which took 13 s on CI's runner under coverage.
+    const config = (await eslint.calculateConfigForFile('src/rehearsal/plan.ts')) as {
+      rules?: Record<string, Linter.RuleEntry>;
+    };
+    const complexity = config.rules?.complexity;
+    expect(complexity).toBeDefined();
+    const linter = new Linter({ configType: 'flat' });
     // A function with `ifs` ifs has ifs + 1 paths through it.
-    const fn = (ifs: number): string =>
-      `export function f(n: number): number {\n${Array.from(
+    const lint = (ifs: number): string[] => {
+      const code = `export function f(n: number): number {\n${Array.from(
         { length: ifs },
         (_, i) => `  if (n === ${String(i)}) return ${String(i)};\n`,
       ).join('')}  return -1;\n}\n`;
-    const lint = async (code: string): Promise<string[]> => {
-      const [result] = await eslint.lintText(code, { filePath: 'src/rehearsal/plan.ts' });
-      return (result?.messages ?? []).map((m) => `${String(m.ruleId)}: ${m.message}`);
+      const messages = linter.verify(
+        code,
+        [
+          {
+            files: ['**/*.ts'],
+            languageOptions: { parser: tseslint.parser },
+            rules: { complexity },
+          },
+        ],
+        'src/rehearsal/plan.ts',
+      );
+      return messages.map((m) => `${String(m.ruleId)}: ${m.message}`);
     };
-    expect(await lint(fn(14))).toEqual([]);
-    expect(await lint(fn(15))).toEqual([
+    expect(lint(14)).toEqual([]);
+    expect(lint(15)).toEqual([
       "complexity: Function 'f' has a complexity of 16. Maximum allowed is 15.",
     ]);
   });
