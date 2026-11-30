@@ -198,7 +198,10 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     against dist/: its own Vitest project, run by test:cluster. harness.ts starts,
                     kills and restarts them and reads their JSON lines, and journal.ts checks the
                     journal afterwards: every acknowledged sale there, no two incarnations of a
-                    show writing at once. rehearse.test.ts runs scripts/rehearse.ts
+                    show writing at once. rehearse.test.ts runs scripts/rehearse.ts, and
+                    versions.test.ts a cluster on 1.0.0 from npm (the dev dependency troupe-1.0.0)
+                    beside the current build, upgraded and rolled back a node at a time (0051):
+                    versions.ts builds the old node's folder outside the repo
                     backstage-ui/ tests the Backstage UI's store and diff, with no browser
                     audition/ runs each Audition check on its reference and broken solutions, and
                     scripts/audition.test.ts shows a run's folder holds the package alone
@@ -282,6 +285,7 @@ llms.txt            the guide for agents (T5 of milestone 6, 0048): in the packa
 - **Time, scheduling and chance are injected** ([0003](docs/decisions/0003-injected-scheduler-and-random.md)). The core reads time only through `scheduler.now()`, schedules only through the `Scheduler`, and draws chance only from the system's `random`. Never call `Date.now()`, `setTimeout` or `Math.random()` directly outside `realScheduler` and the default `random`.
 - **One message at a time per actor**, async `receive` included ([0002](docs/decisions/0002-async-receive-blocks-the-mailbox.md)).
 - **State is a plain value** ([0001](docs/decisions/0001-state-and-reducer-actors.md)). Don't design APIs that need functions or class instances in actor state.
+- **`examples/cluster/` keeps to 1.0.0's API** ([0051](docs/decisions/0051-two-versions-in-one-cluster.md)). test:cluster runs it on 1.0.0 from npm, beside the current build, to test a cluster on two versions. If it ever needs more, give the old node a copy of the `v1.0.0` example instead.
 - **Location transparency.** Nothing in the public API may assume that sender and receiver share memory. `ActorRef` stays an interface that a remote ref can implement in milestone 4.
 - **`tell` never throws.** Undeliverable messages become dead letters.
 - Event listeners and loggers can never break an actor: catch, log, carry on.

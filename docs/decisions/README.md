@@ -70,3 +70,4 @@ When you change a decision, update its record in the same commit as the code.
 | [0048](0048-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Accepted | 6 |
 | [0049](0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md) | A scenario can declare faults and history entries of its own, which Rehearsal draws, shrinks and replays with its own | Accepted | 6 |
 | [0050](0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md) | Setup gets its incarnation's clock, and an invariant can mark a violation expected | Accepted | 6 |
+| [0051](0051-two-versions-in-one-cluster.md) | A cluster on two versions is tested, 1.0.0 from npm beside the build, both ways | Accepted | 6 |

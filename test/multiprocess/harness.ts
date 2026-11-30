@@ -13,6 +13,8 @@ import { freePorts } from '../helpers/tcp-network.js';
 import { dropSchema, freshSchema, postgresUrl, testPool } from '../helpers/postgres.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
+/** Where processes run examples/cluster/ from by default: the repo, so against dist/. */
+const EXAMPLES = resolve(ROOT, 'examples/cluster');
 const SECRET = 'multiprocess-secret';
 /** What examples/cluster/env.ts defaults to. */
 export const SHARD_COUNT = 32;
@@ -40,11 +42,14 @@ export class Proc {
   readonly address: string;
   readonly #script: string;
   readonly #env: Readonly<Record<string, string>>;
+  #dir: string;
   #child: ChildProcess | undefined;
   #exited: Promise<number | null> = Promise.resolve(null);
   #stderr = '';
   /** This incarnation's holder name, `<address>#<uid>`, once it's up. */
   key: string | undefined;
+  /** The version of Troupe this incarnation loaded, as its `up` line says (decision 0051). */
+  version: string | undefined;
 
   constructor(
     name: string,
@@ -52,10 +57,12 @@ export class Proc {
     script: string,
     env: Readonly<Record<string, string>>,
     private readonly onLine: (seen: Seen) => void,
+    dir: string = EXAMPLES,
   ) {
     this.name = name;
     this.address = `127.0.0.1:${String(port)}`;
     this.#script = script;
+    this.#dir = dir;
     this.#env = { ...env, NODE_PORT: String(port) };
   }
 
@@ -68,11 +75,14 @@ export class Proc {
     return this.#stderr;
   }
 
-  start(): void {
+  /** Starts a new incarnation, from `dir` if given: another copy of examples/cluster/. */
+  start(dir?: string): void {
     if (this.#child !== undefined) throw new Error(`${this.name} is already running`);
+    if (dir !== undefined) this.#dir = dir;
     this.key = undefined;
+    this.version = undefined;
     this.#stderr = '';
-    const child = spawn(process.execPath, [resolve(ROOT, 'examples/cluster', this.#script)], {
+    const child = spawn(process.execPath, [resolve(this.#dir, this.#script)], {
       cwd: ROOT,
       env: { ...process.env, ...this.#env },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -90,7 +100,10 @@ export class Proc {
       } catch {
         line = { ev: 'text', text };
       }
-      if (line.ev === 'up' && typeof line['node'] === 'string') this.key = line['node'];
+      if (line.ev === 'up' && typeof line['node'] === 'string') {
+        this.key = line['node'];
+        if (typeof line['version'] === 'string') this.version = line['version'];
+      }
       this.onLine({ from: this.name, line, at: performance.now() });
     });
     this.#exited = new Promise((done) => {
@@ -138,7 +151,8 @@ export class TestCluster {
       for (const waiter of [...this.#waiters]) waiter(seen);
     };
     this.nodes = ports.map(
-      (port, i) => new Proc(`node-${String(i + 1)}`, port, 'node.ts', env, onLine),
+      (port, i) =>
+        new Proc(`node-${String(i + 1)}`, port, 'node.ts', env, onLine, opts.dirs?.nodes?.[i]),
     );
     this.crowd = new Proc(
       'crowd',
@@ -150,6 +164,7 @@ export class TestCluster {
         PAUSE_MS: String(opts.pauseMs ?? 100),
       },
       onLine,
+      opts.dirs?.crowd,
     );
   }
 
@@ -178,10 +193,13 @@ export class TestCluster {
     });
   }
 
-  /** Restarts a node that was killed or stopped, at the same address, and waits for it. */
-  async restart(proc: Proc, timeoutMs = 30_000): Promise<void> {
+  /**
+   * Restarts a node that was killed or stopped, at the same address, and waits for it. With
+   * `dir`, it runs from there now: another version's copy of examples/cluster/ (decision 0051).
+   */
+  async restart(proc: Proc, timeoutMs = 30_000, dir?: string): Promise<void> {
     const since = this.seen.length;
-    proc.start();
+    proc.start(dir);
     await this.waitFor(`${proc.name} up again`, (s) => s.from === proc.name && s.line.ev === 'up', {
       timeoutMs,
       since,
@@ -354,6 +372,8 @@ export interface Options {
   readonly timings?: Timings;
   readonly askTimeoutMs?: number;
   readonly pauseMs?: number;
+  /** Where each node, by index, and the crowd run examples/cluster/ from. Default the repo's. */
+  readonly dirs?: { readonly nodes?: readonly (string | undefined)[]; readonly crowd?: string };
 }
 
 /** The shard each show is in. */

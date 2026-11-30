@@ -819,22 +819,25 @@ export function WriteUp({ data }: { data: WriteupData }) {
               what a seed does <Record id="0039" />. The shape of that promise is written down too:
               each entry point’s declarations are in a report in the repository, and CI fails when
               the build’s differ from it, so a changed signature is a commit someone meant{' '}
-              <Record id="0046" />. The tests are checked as well. Mutation testing makes one small
-              change at a time to the invariants and the actor core, such as a <code>&lt;</code>{' '}
-              made <code>&lt;=</code>, and runs the tests that reach it. Every change they miss gets
-              a stronger test, or is written down as one no input could tell apart from the code. It
-              found a false alarm in the order check, raised when a client sent one message twice{' '}
-              <Record id="0047" />. And the docs are checked by the readers most likely to use them
-              now: coding agents. Agents given only the npm package and a task, such as a cart that
-              survives a restart, all passed tests they never saw, but on the way they awaited asks
-              between actors, kept refs in state and tested on real time. Most never read the
-              README’s pitfalls, which their tools cut to its first 2 KB, and read the type
-              declarations instead. So the warnings went there, with examples that are typechecked,
-              beside a short guide for agents, <code>llms.txt</code>. In a second round, every agent
-              read the guide, and most of the first round’s mistakes weren’t made again. The
-              examples were copied almost word for word, the one flaw in them included, so an
-              example has to be right <Record id="0048" />. After that, the roadmap’s later ideas,
-              none of them scheduled:
+              <Record id="0046" />. The wire protocol is promised across a major version, so a
+              cluster can be upgraded a node at a time, and a test does it: 1.0.0 from npm and the
+              current build share a cluster, through an upgrade and a rollback, with a node killed
+              while they’re mixed <Record id="0051" />. The tests are checked as well. Mutation
+              testing makes one small change at a time to the invariants and the actor core, such as
+              a <code>&lt;</code> made <code>&lt;=</code>, and runs the tests that reach it. Every
+              change they miss gets a stronger test, or is written down as one no input could tell
+              apart from the code. It found a false alarm in the order check, raised when a client
+              sent one message twice <Record id="0047" />. And the docs are checked by the readers
+              most likely to use them now: coding agents. Agents given only the npm package and a
+              task, such as a cart that survives a restart, all passed tests they never saw, but on
+              the way they awaited asks between actors, kept refs in state and tested on real time.
+              Most never read the README’s pitfalls, which their tools cut to its first 2 KB, and
+              read the type declarations instead. So the warnings went there, with examples that are
+              typechecked, beside a short guide for agents, <code>llms.txt</code>. In a second
+              round, every agent read the guide, and most of the first round’s mistakes weren’t made
+              again. The examples were copied almost word for word, the one flaw in them included,
+              so an example has to be right <Record id="0048" />. After that, the roadmap’s later
+              ideas, none of them scheduled:
             </p>
             <ul className="wu-list">
               <li>A dispatcher on worker threads, for actors that are heavy on CPU.</li>

@@ -52,12 +52,14 @@ describe("the write-up's record links", () => {
   // Milestone 5, T8: the Rehearsal section cites the records Rehearsal made, 0033 on, and every
   // record the hunt added. 0039 comes with 1.0, in T9. 0045, Backstage for a page to embed, made
   // alongside milestone 5 for Steadfast, is told where Backstage is, in the browser section.
-  // Milestone 6's hardening comes after 1.0, in What's next.
+  // Milestone 6's hardening comes after 1.0, in What's next, and so does the test of a cluster on
+  // two versions, its stretch goal.
   const ELSEWHERE: Readonly<Record<string, string>> = {
     '0045': 'browser',
     '0046': 'next',
     '0047': 'next',
     '0048': 'next',
+    '0051': 'next',
   };
   it('cite every record from 0033 on in the Rehearsal section', () => {
     const section = (id: string) => {

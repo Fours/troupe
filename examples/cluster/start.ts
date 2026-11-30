@@ -1,5 +1,6 @@
 // Starts one festival-night process in the cluster: a node that hosts shows, or the crowd, which
 // only routes to them. Both stand on Postgres, for the journal and the shard leases, and talk TCP.
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { createActorSystem, type ActorSystem } from '@kylewillett/troupe';
 import {
@@ -81,7 +82,7 @@ export async function startNode(env: NodeEnv, opts: { host: boolean }): Promise<
   });
 
   await cluster.whenUp;
-  emit({ ev: 'up', node, host: opts.host });
+  emit({ ev: 'up', node, host: opts.host, version: troupeVersion() });
 
   let stopping: Promise<void> | undefined;
   const stop = () =>
@@ -109,4 +110,14 @@ export function stopOnSignals(stop: () => Promise<void>): void {
       );
     });
   }
+}
+
+/**
+ * The version of Troupe this process loaded, read from the package it resolved rather than from
+ * Troupe's API, so it works on 1.0.0 too: the versions test runs this example on 1.0.0 from npm
+ * beside the current build (decision 0051).
+ */
+function troupeVersion(): string {
+  const pkg = new URL('../package.json', import.meta.resolve('@kylewillett/troupe'));
+  return (JSON.parse(readFileSync(pkg, 'utf8')) as { version: string }).version;
 }

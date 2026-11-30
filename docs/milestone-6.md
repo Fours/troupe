@@ -209,6 +209,8 @@ Round two ran on 9eb1bc9, the fixes and `llms.txt` committed first so the record
 Only after T6, and only if the milestone is otherwise done.
 
 - **Two versions in one cluster.** 0039 promises the wire protocol across a major version, but no test runs nodes on two versions together. A multi-process test that runs 1.0.0 from npm beside the current build, through a rolling restart, would check it.
+
+  Done ([0051](decisions/0051-two-versions-in-one-cluster.md)): `test/multiprocess/versions.test.ts` rolls festival night from 1.0.0 to the current build and back, a node at a time, with a kill while the cluster is mixed. It found no break between the versions. It did find a graceful leave losing asks on one version as well as two, which is the edge `Cluster.leave` documents, so the test allows exactly that edge and nothing else.
 - **Mutation testing on `plan.ts` and `shrink.ts`,** if T2's run time leaves room.
 - **Audition in CI,** if a round costs little enough to run on each release.
 
