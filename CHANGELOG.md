@@ -2,9 +2,11 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
-## Unreleased
+## 1.2.1 (2026-12-01)
 
-- A node that leaves gracefully no longer loses a message routed to it as the leave completes. Once its shards have gone, its region tells the other nodes it has left, sends back whatever reaches it until they've answered, or for `rebalanceMs` at most, and only then stops, so a message on its way goes on to the shard's next home. Nodes on 1.2.0 or older aren't told or waited for, and route to a leaving node until they hear it was removed, as before. No API changes. The wire gains two region messages and an optional field in a region's hello, which older nodes ignore ([0052](https://github.com/Fours/troupe/blob/main/docs/decisions/0052-a-leaving-region-says-farewell.md)).
+A patch for rolling restarts. Nothing in the API changes, and the API reports are as they were in 1.2.0.
+
+- A node that leaves gracefully no longer loses a message routed to it as the leave completes. Once its shards have gone, its region tells the other nodes it has left, sends back whatever reaches it until they've answered, or for `rebalanceMs` at most, and only then stops, so a message on its way goes on to the shard's next home. Nodes on 1.2.0 or older aren't told or waited for, and route to a leaving node until they hear it was removed, as before. The wire gains two region messages and an optional field in a region's hello, which older nodes ignore ([0052](https://github.com/Fours/troupe/blob/main/docs/decisions/0052-a-leaving-region-says-farewell.md)).
 
 ## 1.2.0 (2026-11-29)
 
