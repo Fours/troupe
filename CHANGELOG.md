@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
-## Unreleased
+## 1.3.0 (2026-12-01)
 
 For Steadfast's milestone 5, and anyone whose entities have work in flight outside their mailbox: a handoff that waits for the entity. Nothing that worked in 1.2.1 changes, and a type without the new option drains exactly as before. The API reports gain only the option ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
 
