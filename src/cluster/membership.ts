@@ -114,10 +114,14 @@ export interface Cluster {
    * `system.terminate()` does the same, once everything under `/user` has stopped. Calling it
    * again returns the same promise.
    *
+   * Once its shards have gone, it tells the other nodes it has left, and sends back whatever
+   * reaches it until they've answered, so a message routed to it as it goes reaches the shard's
+   * next home instead (decision 0052). Nodes on 1.2.0 or older aren't told, and can still route
+   * a message to it the moment it resolves, which is lost: in a cluster with one, ask with a
+   * timeout and try again, as across any failover.
+   *
    * The handoff runs on the system's scheduler, so on a `ManualScheduler` awaiting it alone
-   * hangs: advance time until it resolves, as `ManualScheduler`'s example does. A message sent the
-   * moment it resolves can still be routed to this node by one that hasn't yet heard it left, and
-   * is lost, so ask with a timeout and try again, as across any failover.
+   * hangs: advance time until it resolves, as `ManualScheduler`'s example does.
    */
   leave(): Promise<void>;
 }

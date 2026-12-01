@@ -9,6 +9,11 @@
 // or the one it asks with `start`. A region that gets a message for a shard it doesn't hold sends
 // it back with `notOwner`, and the sender looks again. Every wait and retry is on the scheduler,
 // with jitter from the system's random (decision 0003).
+//
+// A region leaving gracefully says farewell before it stops (decision 0052): once its shards have
+// gone, it tells each peer it has left, and sends back whatever still reaches it until every peer
+// has answered. Remoting keeps order per pair of nodes, so a peer's answer arrives after anything
+// it sent before hearing, and nothing sent to the leaving node is lost when it stops.
 import { actor } from '../actor.js';
 import { internalsOf, type Plant } from '../internal.js';
 import { supervise } from '../supervision.js';
@@ -108,7 +113,13 @@ export type RegionMsg =
       readonly host: boolean;
       readonly region: AnyRef;
       readonly reply?: true;
+      /** This region says farewell when it leaves, and answers one (0052). Absent before 1.2.1. */
+      readonly farewell?: true;
     }
+  /** The sender's node is leaving and has handed off every shard: stop routing to it (0052). */
+  | { readonly t: 'farewell'; readonly region: AnyRef }
+  /** The answer to `farewell`, sent after everything this region sent the leaving one. */
+  | { readonly t: 'farewellAck'; readonly region: AnyRef }
   | { readonly t: 'start'; readonly shard: number; readonly back: AnyRef }
   | { readonly t: 'home'; readonly shard: number; readonly holder: string | null }
   | {
@@ -132,7 +143,8 @@ type InternalMsg =
   | { readonly t: 'released'; readonly shard: number }
   | { readonly t: 'rebalance' }
   | { readonly t: 'claim'; readonly result: Result<readonly LeaseHolder[]> }
-  | { readonly t: 'stop'; readonly reason: StopReason };
+  | { readonly t: 'stop'; readonly reason: StopReason }
+  | { readonly t: 'farewellTimeout' };
 
 /** A message only this node can send its region: none decodes from the wire as one. */
 export class Internal {
@@ -213,6 +225,8 @@ interface Peer {
   readonly host: boolean;
   /** Its shard count differs, so this region never routes to it or places a shard on it. */
   readonly refused: boolean;
+  /** Its hello offered `farewell`, so it answers one, and is waited for when this node leaves. */
+  readonly farewell: boolean;
 }
 
 class Region {
@@ -230,8 +244,12 @@ class Region {
   readonly #handoffs = new Set<number>();
   #members = new Map<string, Member>();
   #stopReason: StopReason = 'leaving';
-  // The node is leaving: hand every shard off, then stop.
+  // The node is leaving: hand every shard off, say farewell, then stop.
   #leaving = false;
+  // Once the shards have gone: the peers whose answer to this region's farewell hasn't come yet.
+  #farewell: Set<string> | undefined;
+  // Members that said farewell: never routed to again, whatever a stale read of the store says.
+  readonly #departed = new Set<string>();
 
   constructor(env: RegionEnv, ctx: ActorContext<RegionMsg>) {
     this.#env = env;
@@ -276,6 +294,12 @@ class Region {
       case 'notOwner':
         this.#onNotOwner(m);
         return;
+      case 'farewell':
+        this.#onFarewell(m.region);
+        return;
+      case 'farewellAck':
+        this.#onFarewellAck(m.region);
+        return;
       default:
         this.#ignore(`a "${String(m.t)}" message`);
     }
@@ -310,22 +334,21 @@ class Region {
       case 'stop':
         this.#onStop(msg.reason);
         return;
+      case 'farewellTimeout':
+        this.#ctx.stop();
+        return;
     }
   }
 
   // ---- routing ----
 
   #onDeliver(m: Record<string, unknown>): void {
-    const { id, m: text, from, bounces, back } = m;
-    if (
-      typeof id !== 'string' ||
-      typeof text !== 'string' ||
-      (from !== undefined && typeof from !== 'string') ||
-      (bounces !== undefined && (typeof bounces !== 'number' || !Number.isSafeInteger(bounces)))
-    ) {
+    const { back } = m;
+    if (!isEnvelope(m)) {
       this.#ignore('a malformed deliver');
       return;
     }
+    const { id, m: text, from, bounces } = m;
     const envelope: Envelope = {
       id,
       m: text,
@@ -344,7 +367,8 @@ class Region {
     // From another region, which thinks this node holds the shard.
     if (this.#deliverLocally(shard, envelope)) return;
     const slot = this.#slots.get(shard);
-    if (slot !== undefined && slot.phase !== 'idle') {
+    // Saying farewell, everything goes back: what waits here is a dead letter once it stops.
+    if (this.#farewell === undefined && slot !== undefined && slot.phase !== 'idle') {
       // This region is finding the shard a home already: it may well be here.
       this.#enqueue(shard, envelope, false);
       return;
@@ -853,15 +877,94 @@ class Region {
    * acquire it sent has its answer: one granted after the leave began is handed on too (T7).
    */
   #checkLeft(): void {
-    if (!this.#leaving || this.#local.size > 0 || this.#handoffs.size > 0) return;
+    if (!this.#leaving || this.#farewell !== undefined) return;
+    if (this.#local.size > 0 || this.#handoffs.size > 0) return;
     for (const slot of this.#slots.values()) if (slot.phase === 'acquiring') return;
-    this.#ctx.stop();
+    this.#sayFarewell();
+  }
+
+  // ---- farewell (0052) ----
+
+  /**
+   * Tells each peer that answers farewells that this node has gone, and stops once they all have,
+   * or after `rebalanceMs`. Until then, what reaches this region goes back to its sender, which
+   * sends it on to the shard's new home. Peers on a version without farewell aren't told, or
+   * waited for: they route here until they hear the node was removed, as before.
+   */
+  #sayFarewell(): void {
+    const pending = new Set<string>();
+    for (const [key, member] of this.#members) {
+      if (key === this.#self.key || !this.#hearsFarewell(member)) continue;
+      const region = this.#regionAt(member.address, member.uid);
+      if (region === undefined) continue;
+      pending.add(key);
+      region.tell({ t: 'farewell', region: this.#ctx.self });
+    }
+    this.#farewell = pending;
+    if (pending.size === 0) {
+      this.#ctx.stop();
+      return;
+    }
+    this.#ctx.timers.startSingle(
+      'farewell',
+      new Internal({ t: 'farewellTimeout' }),
+      this.#env.rebalanceMs,
+    );
+  }
+
+  /** Whether a member would answer this region's farewell: reachable, and offered it in a hello. */
+  #hearsFarewell(member: Member): boolean {
+    if (member.status === 'down' || !member.reachable) return false;
+    const peer = this.#peers.get(member.address);
+    return peer?.uid === member.uid && peer.farewell && !peer.refused;
+  }
+
+  /**
+   * A peer has handed off every shard and is about to stop: nothing more goes to it. Answered
+   * after whatever this region sent it, so that all of that reaches it, and comes back, first.
+   */
+  #onFarewell(region: unknown): void {
+    const address = isRef(region) ? parseRefUri(region.path) : undefined;
+    if (address === undefined || address.address === this.#self.address) {
+      this.#ignore('a malformed farewell');
+      return;
+    }
+    const key = keyOf(address.address, address.uid);
+    this.#departed.add(key);
+    for (const [shard, holder] of [...this.#holders]) {
+      if (holder === key) this.#holders.delete(shard);
+    }
+    asRegion(region as AnyRef).tell({ t: 'farewellAck', region: this.#ctx.self });
+  }
+
+  #onFarewellAck(region: unknown): void {
+    const address = isRef(region) ? parseRefUri(region.path) : undefined;
+    if (address === undefined) {
+      this.#ignore('a malformed farewellAck');
+      return;
+    }
+    const pending = this.#farewell;
+    if (pending?.delete(keyOf(address.address, address.uid)) === true) this.#farewellAnswered();
+  }
+
+  /** Stops once no peer that could still answer is waited for. */
+  #farewellAnswered(): void {
+    const pending = this.#farewell;
+    if (pending === undefined) return;
+    for (const key of [...pending]) {
+      const member = this.#members.get(key);
+      if (member === undefined || !this.#hearsFarewell(member)) pending.delete(key);
+    }
+    if (pending.size === 0) this.#ctx.stop();
   }
 
   // ---- members and peers ----
 
   #onMembers(): void {
     this.#members = new Map(this.#env.members().map((m) => [keyOf(m.address, m.uid), m]));
+    for (const key of [...this.#departed]) if (!this.#members.has(key)) this.#departed.delete(key);
+    // A peer that has gone, or can't be heard, won't answer a farewell.
+    this.#farewellAnswered();
     for (const [key, member] of this.#members) {
       if (key === this.#self.key || member.status === 'down' || this.#greeted.has(key)) continue;
       this.#greeted.add(key);
@@ -887,12 +990,12 @@ class Region {
 
   #hello(reply: boolean): RegionMsg {
     const { shardCount, host } = this.#env;
-    const hello = { t: 'hello', shardCount, host, region: this.#ctx.self } as const;
+    const hello = { t: 'hello', shardCount, host, region: this.#ctx.self, farewell: true } as const;
     return reply ? { ...hello, reply: true } : hello;
   }
 
   #onHello(m: Record<string, unknown>): void {
-    const { shardCount, host, region, reply } = m;
+    const { shardCount, host, region, reply, farewell } = m;
     const address = isRef(region) ? parseRefUri(region.path) : undefined;
     if (
       address === undefined ||
@@ -905,7 +1008,12 @@ class Region {
     }
     const refused = shardCount !== this.#env.shardCount;
     const known = this.#peers.get(address.address);
-    this.#peers.set(address.address, { uid: address.uid, host, refused });
+    this.#peers.set(address.address, {
+      uid: address.uid,
+      host,
+      refused,
+      farewell: farewell === true,
+    });
     if (refused && !(known?.uid === address.uid && known.refused)) {
       this.#ctx.log.error(
         `sharding: refused ${address.address} for ${this.#env.type}: its shardCount is ` +
@@ -960,7 +1068,9 @@ class Region {
    */
   #usable(holder: string): boolean {
     const member = this.#members.get(holder);
-    if (member === undefined || member.status === 'down') return false;
+    if (member === undefined || member.status === 'down' || this.#departed.has(holder)) {
+      return false;
+    }
     // Planted (T6): a holder this node can't reach still gets its messages, which wait in
     // remoting's buffer until the holder is downed.
     if (!member.reachable && this.#env.plant !== 'routes-unreachable') return false;

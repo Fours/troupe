@@ -56,6 +56,7 @@ export const RECORDS = {
   '0049': '0049-a-scenario-can-declare-faults-and-history-entries-of-its-own',
   '0050': '0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation',
   '0051': '0051-two-versions-in-one-cluster',
+  '0052': '0052-a-leaving-region-says-farewell',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

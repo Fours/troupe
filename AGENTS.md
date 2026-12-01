@@ -165,7 +165,7 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     own clock, which a kill closes; shutdown waits only for nodes not killed).
                     cluster/remoting-suite.ts is remoting's suite, run on all three networks,
                     and cluster/handoff.test.ts T7's passivation, rebalancing, handoff and
-                    remembering
+                    remembering, and 0052's farewell
                     rehearsal/ tests Rehearsal's clocks, run loop and stalls, the simulated
                     network: on its own, as a property over random faults, and under clusters
                     (chaos.test.ts), the simulated database, its faults and both contract

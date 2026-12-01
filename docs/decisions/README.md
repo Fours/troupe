@@ -49,7 +49,7 @@ When you change a decision, update its record in the same commit as the code.
 | [0027](0027-nodes-talk-tcp-with-a-shared-secret.md) | Nodes talk over TCP on `node:net` with length-prefixed JSON frames and a challenge-response on a shared secret | Accepted | 4 |
 | [0028](0028-membership-is-gossiped-with-automatic-downing.md) | Membership is gossiped with no leader, and downing is automatic, because ownership doesn't depend on it | Accepted, downing superseded by 0042 | 4 |
 | [0029](0029-a-shard-is-owned-by-whoever-holds-its-lease.md) | A shard is owned by whoever holds its lease, and the store and the holder each time the lease on their own clock | Accepted | 4 |
-| [0030](0030-shards-are-placed-by-rendezvous-hashing.md) | Shards are placed by rendezvous hashing over the reachable members, and move only by handoff or an expired lease | Accepted, routing superseded by 0031 | 4 |
+| [0030](0030-shards-are-placed-by-rendezvous-hashing.md) | Shards are placed by rendezvous hashing over the reachable members, and move only by handoff or an expired lease | Accepted, routing superseded by 0031, stopping after a leave by 0052 | 4 |
 | [0031](0031-failover-waits-for-the-lease-not-for-downing.md) | Failover waits for the lease, not for downing: a region routes only to a holder it can reach | Accepted | 4 |
 | [0032](0032-1-0-comes-after-rehearsal.md) | 1.0 comes after milestone 5, not milestone 4 | Accepted | 4 |
 | [0033](0033-one-simulation-clock-and-a-clock-per-node.md) | A run has one simulation clock, each node a clock of its own on it, and every I/O call resolves on it | Accepted | 5 |
@@ -71,3 +71,4 @@ When you change a decision, update its record in the same commit as the code.
 | [0049](0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md) | A scenario can declare faults and history entries of its own, which Rehearsal draws, shrinks and replays with its own | Accepted | 6 |
 | [0050](0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md) | Setup gets its incarnation's clock, and an invariant can mark a violation expected | Accepted | 6 |
 | [0051](0051-two-versions-in-one-cluster.md) | A cluster on two versions is tested, 1.0.0 from npm beside the build, both ways | Accepted | 6 |
+| [0052](0052-a-leaving-region-says-farewell.md) | A leaving region says farewell, and sends back what reaches it until its peers have answered | Accepted | 6 |

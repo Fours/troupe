@@ -626,6 +626,147 @@ describe('leaving', () => {
   });
 });
 
+describe('farewell (0052)', () => {
+  /** When the node's counter region stopped, and when its last shard was released. */
+  function leaveTimes(n: TestNode): { lastRelease: number; stopped: number } {
+    const stopped = n.events.find(
+      (e) => e.type === 'stopped' && e.path === '/system/sharding/counter',
+    );
+    if (stopped === undefined) throw new Error(`${n.name}'s region hasn't stopped`);
+    return { lastRelease: Math.max(...released(n).map((e) => e.at)), stopped: stopped.at };
+  }
+
+  /** The notes in `sent` that weren't handled exactly once. */
+  function notOnce(sent: readonly number[], notes: readonly number[]): number[] {
+    const counts = new Map<number, number>();
+    for (const n of notes) counts.set(n, (counts.get(n) ?? 0) + 1);
+    return sent.filter((n) => counts.get(n) !== 1);
+  }
+
+  /** A cluster with the counter on every node, and an id on each of the third node's shards. */
+  async function withTargets(opts: TestClusterOptions) {
+    const c = await cluster({ latencyMs: 2, ...opts });
+    const notes: number[] = [];
+    const types = c.nodes.map((n) => init(n, {}, notes));
+    const ids = oneIdPerShard(16);
+    for (const id of ids) types[1]?.ref(id).tell({ type: 'add', by: 1 });
+    await c.advance(1_000);
+    const third = c.node(2);
+    const theirs = new Set(acquired(third).map((e) => e.shard));
+    const targets = ids.filter((id) => theirs.has(shardOf(id, 16)));
+    expect(targets.length).toBeGreaterThan(0);
+    return { c, notes, types, third, targets };
+  }
+
+  it('loses no message sent to a node as its leave completes, and delivers none twice', async () => {
+    // A note to each of the third node's entities every ms from the first node, through the
+    // leave, which begins `offset` ms in: some reach the third node as its last shard goes.
+    for (let offset = 0; offset < 40; offset++) {
+      const { c, notes, types, third, targets } = await withTargets({ seed: offset + 1 });
+      const sent: number[] = [];
+      let left: Promise<void> | undefined;
+      for (let ms = 0; left === undefined || ms < offset + 1_500; ms++) {
+        if (ms === offset) left = clusterOf(third).leave();
+        for (const id of targets) {
+          const n = sent.length;
+          sent.push(n);
+          types[0]?.ref(id).tell({ type: 'note', n });
+        }
+        await c.advance(1);
+      }
+      await c.advance(3_000);
+      await left;
+      expect(notOnce(sent, notes), `offset ${String(offset)}`).toEqual([]);
+      await c.shutdown();
+    }
+  }, 60_000);
+
+  it('routes past a node that said farewell, though nothing was sent to it while it left', async () => {
+    const { c, notes, types, third, targets } = await withTargets({});
+    // The first node's cache names the third as these shards' holder.
+    for (const id of targets) types[0]?.ref(id).tell({ type: 'note', n: -1 });
+    await c.advance(100);
+    const left = clusterOf(third).leave();
+    // The moment its region stops, before anyone hears the node was removed.
+    while (
+      !third.events.some((e) => e.type === 'stopped' && e.path === '/system/sharding/counter')
+    ) {
+      await c.advance(1);
+    }
+    const sent = targets.map((id, n) => {
+      types[0]?.ref(id).tell({ type: 'note', n });
+      return n;
+    });
+    await c.advance(3_000);
+    await left;
+    expect(notOnce(sent, notes)).toEqual([]);
+  });
+
+  it('stops once every peer has answered, two nodes leaving at once included', async () => {
+    const c = await cluster({ addresses: ['node-1', 'node-2', 'node-3', 'node-4'], latencyMs: 2 });
+    const types = c.nodes.map((n) => init(n));
+    for (const id of oneIdPerShard(16)) types[0]?.ref(id).tell({ type: 'add', by: 1 });
+    await c.advance(1_000);
+    const leaving = [c.node(2), c.node(3)];
+    for (const n of leaving) expect(acquired(n).length).toBeGreaterThan(0);
+    const left = Promise.all(leaving.map((n) => clusterOf(n).leave()));
+    await c.advance(1_000);
+    await left;
+    // Never the 2 s deadline: each answers the other's farewell while it waits. A last shard can
+    // back off once on its way, when the other leaving node turns it down, so not a round trip.
+    for (const n of leaving) {
+      const { lastRelease, stopped } = leaveTimes(n);
+      expect(stopped - lastRelease, n.name).toBeLessThan(1_000);
+    }
+  });
+
+  it('stops after rebalanceMs when a peer never answers', async () => {
+    let dropAcks = false;
+    const c = await cluster({
+      latencyMs: 2,
+      wrap: (_, t) => dropping(t, (frame) => dropAcks && frame.includes('"farewellAck"')),
+    });
+    const types = c.nodes.map((n) => init(n));
+    for (const id of oneIdPerShard(16)) types[0]?.ref(id).tell({ type: 'add', by: 1 });
+    await c.advance(1_000);
+    dropAcks = true;
+    const left = clusterOf(c.node(2)).leave();
+    await c.advance(3_000);
+    await left;
+    const { lastRelease, stopped } = leaveTimes(c.node(2));
+    expect(stopped - lastRelease).toBeGreaterThanOrEqual(2_000);
+    expect(stopped - lastRelease).toBeLessThan(2_100);
+  });
+
+  it('neither tells nor waits for a peer whose hello didn’t offer farewell, as before 1.2.1', async () => {
+    const farewells: string[] = [];
+    const c = await cluster({
+      latencyMs: 2,
+      wrap: (name, t) =>
+        rewriting(t, (frame) => {
+          if (frame.includes('"t":"farewell"')) farewells.push(name);
+          // node-1 and node-2 speak as a version without farewell.
+          return name === 'node-3' ? frame : frame.replace(',"farewell":true', '');
+        }),
+    });
+    const types = c.nodes.map((n) => init(n));
+    for (const id of oneIdPerShard(16)) types[0]?.ref(id).tell({ type: 'add', by: 1 });
+    await c.advance(1_000);
+    expect(acquired(c.node(2)).length).toBeGreaterThan(0);
+    const left = clusterOf(c.node(2)).leave();
+    await c.advance(1_000);
+    await left;
+    expect(farewells).toEqual([]);
+    const { lastRelease, stopped } = leaveTimes(c.node(2));
+    expect(stopped - lastRelease).toBeLessThan(100);
+    // And their regions never saw a message they don't know.
+    const ignored = c.incarnations.flatMap((n) =>
+      n.logs.filter((l) => l.msg.includes('ignored')).map((l) => l.msg),
+    );
+    expect(ignored).toEqual([]);
+  });
+});
+
 describe('remembering entities', () => {
   it('starts a killed node’s remembered entities on the others without a message, and forgets one that stops itself', async () => {
     const c = await cluster();
@@ -749,9 +890,15 @@ describe('options', () => {
 
 /** Wraps a transport so frames `drop` picks are never sent. */
 function dropping(inner: Transport, drop: (frame: string) => boolean): Transport {
+  return rewriting(inner, (frame) => (drop(frame) ? undefined : frame));
+}
+
+/** Wraps a transport so that every frame sent is `rewrite`'s, or dropped when it's undefined. */
+function rewriting(inner: Transport, rewrite: (frame: string) => string | undefined): Transport {
   const wrap = (c: Connection): Connection => ({
     send: (frame) => {
-      if (!drop(frame)) c.send(frame);
+      const out = rewrite(frame);
+      if (out !== undefined) c.send(out);
     },
     onFrame: (listener) => {
       c.onFrame(listener);

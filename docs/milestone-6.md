@@ -254,3 +254,5 @@ The tasks add these records, as Proposed, and accept them once their tests pass.
    *Answer (spec review, 2026-11-28): `llms.txt`, on the site and in the package.*
 
 5. **Features Audition suggested, for a later milestone** (T4, 0048). Every run of task 4 wrote its own loop to drive three systems on one `ManualScheduler`, since `settle` and `advance` watch only the kit's own system: a helper in `/testkit` that drives several would remove that. And one run lost asks sent the moment a graceful leave resolved, which the node that left would have handed off: a region could reroute a message for a holder that left gracefully, rather than drop it. T5 documents both as they are.
+
+   *The second is done, after the milestone ([0052](decisions/0052-a-leaving-region-says-farewell.md)): a leaving region says farewell, and sends back what reaches it until its peers have answered. The helper for several systems is still open.*

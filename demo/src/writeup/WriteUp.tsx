@@ -499,7 +499,9 @@ export function WriteUp({ data }: { data: WriteupData }) {
               a new node takes only the shards it now tops, about one in N. A shard moves only when
               its owner hands it off, after its entities have finished what they were doing, a write
               included, or when its lease runs out. A node that leaves hands every shard off first{' '}
-              <Record id="0030" />.
+              <Record id="0030" />. Then it tells the others it has gone, and sends back anything
+              that still reaches it until they’ve all answered. Messages between two nodes arrive in
+              order, so nothing they sent it before is lost when it stops <Record id="0052" />.
             </p>
 
             <h3>When a node dies</h3>
