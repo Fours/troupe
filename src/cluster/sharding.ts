@@ -16,7 +16,7 @@ import { timedStore } from './timed-store.js';
 import type { Member } from './membership.js';
 import { Internal, regionDef, type RegionMsg, type StopReason } from './region.js';
 import { utf8Bytes, type Remoting } from './remoting.js';
-import { entityPath } from './shard.js';
+import { entityPath, type ShardEnv } from './shard.js';
 import type { ShardStore } from './shard-store.js';
 import { keyOf } from './table.js';
 import type { EntityName } from './wire.js';
@@ -58,6 +58,16 @@ export interface EntityTypeOptions<M, S> {
   rebalanceMs?: number;
   /** How many shards this node hands off at once while rebalancing. Default 2. */
   maxHandoffs?: number;
+  /**
+   * What an entity is told when its shard is handed off, by a rebalance or a graceful leave, so it
+   * can finish its work in flight before it moves (decision 0053). The shard waits for each entity
+   * to stop itself, for at most `waitMs` (default 10,000), then stops what's left once its mailbox
+   * is empty, as it does for a type without `handoff`, and only then releases the lease. A lost
+   * lease, a downed node or a killed process never waits. `message` must be JSON plus refs, and
+   * each entity gets its own copy. The type's `schema` doesn't check it, since it's the type's own.
+   * Default: entities stop once their mailbox is empty.
+   */
+  handoff?: { message: M; waitMs?: number };
 }
 
 /** An entity type, as {@link Sharding.init} registered it on this node. */
@@ -161,6 +171,7 @@ const OPTIONS = new Set([
   'remember',
   'rebalanceMs',
   'maxHandoffs',
+  'handoff',
 ]);
 const LEASE_OPTIONS = new Set(['ttlMs', 'renewMs', 'marginMs', 'storeTimeoutMs']);
 const MAX_SHARDS = 65_536;
@@ -335,6 +346,7 @@ export function startSharding(env: ShardingEnv): ShardingNode {
         );
       }
       if (types.has(type)) throw new Error(`sharding.init: "${type}" is already initialised`);
+      const handoff = encodeHandoff(remoting, checked.handoff);
       guardian ??= hooks.spawnSystem(
         actor<never, null>({ initial: null, receive: (s) => s }),
         'sharding',
@@ -356,6 +368,7 @@ export function startSharding(env: ShardingEnv): ShardingNode {
           remember: checked.remember,
           rebalanceMs: checked.rebalanceMs,
           maxHandoffs: checked.maxHandoffs,
+          handoff,
           remoting,
           store,
           keeper: checked.host ? keeperFor(store) : undefined,
@@ -424,9 +437,12 @@ interface CheckedInit<M, S> {
   readonly remember: boolean;
   readonly rebalanceMs: number;
   readonly maxHandoffs: number;
+  readonly handoff: { readonly message: M; readonly waitMs: number } | undefined;
 }
 
 const PASSIVATION_OPTIONS = new Set(['idleMs']);
+const HANDOFF_OPTIONS = new Set(['message', 'waitMs']);
+const HANDOFF_WAIT_MS = 10_000;
 
 function checkInit<M, S>(opts: EntityTypeOptions<M, S>): CheckedInit<M, S> {
   checkKeys(opts, OPTIONS, 'sharding.init');
@@ -470,7 +486,34 @@ function checkInit<M, S>(opts: EntityTypeOptions<M, S>): CheckedInit<M, S> {
     schema,
     bufferSize,
     ...checkLifecycle(opts),
+    handoff: checkHandoff(opts.handoff),
   };
+}
+
+function checkHandoff<M>(
+  handoff: EntityTypeOptions<M, unknown>['handoff'],
+): CheckedInit<M, unknown>['handoff'] {
+  if (handoff === undefined) return undefined;
+  checkKeys(handoff, HANDOFF_OPTIONS, 'sharding.init: handoff');
+  if (!('message' in handoff) || handoff.message === undefined) {
+    throw new TypeError('sharding.init: handoff.message is required');
+  }
+  const { message, waitMs = HANDOFF_WAIT_MS } = handoff;
+  checkInt(waitMs, 'sharding.init: handoff.waitMs');
+  return { message, waitMs };
+}
+
+// Encoded once, as a message to an entity is, so each entity decodes a copy of its own.
+function encodeHandoff<M>(
+  remoting: Remoting,
+  handoff: CheckedInit<M, unknown>['handoff'],
+): ShardEnv['handoff'] {
+  if (handoff === undefined) return undefined;
+  const encoded = remoting.codec.encode(handoff.message);
+  if (!encoded.ok) {
+    throw new TypeError(`sharding.init: handoff.message can't be sent: ${encoded.problem}`);
+  }
+  return { message: encoded.text, waitMs: handoff.waitMs };
 }
 
 // How a type's entities passivate, are remembered, and move between nodes.

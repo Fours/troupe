@@ -59,6 +59,10 @@ export interface EntityType<M> {
 export interface EntityTypeOptions<M, S> {
     bufferSize?: number;
     entity: (id: string) => ActorDef<M, S>;
+    handoff?: {
+        message: M;
+        waitMs?: number;
+    };
     host?: boolean;
     maxHandoffs?: number;
     passivation?: {

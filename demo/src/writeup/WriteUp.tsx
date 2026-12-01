@@ -501,7 +501,10 @@ export function WriteUp({ data }: { data: WriteupData }) {
               included, or when its lease runs out. A node that leaves hands every shard off first{' '}
               <Record id="0030" />. Then it tells the others it has gone, and sends back anything
               that still reaches it until they’ve all answered. Messages between two nodes arrive in
-              order, so nothing they sent it before is lost when it stops <Record id="0052" />.
+              order, so nothing they sent it before is lost when it stops <Record id="0052" />. An
+              entity type can also name a message each entity is told as its shard moves, and the
+              shard waits a while for it to stop itself, so work it has in flight, such as a call it
+              is waiting on, finishes before it moves <Record id="0053" />.
             </p>
 
             <h3>When a node dies</h3>

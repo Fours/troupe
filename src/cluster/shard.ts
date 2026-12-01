@@ -7,6 +7,9 @@
 // The shard also stops its entities when they're idle (passivation) and when the shard moves
 // (a drain, for a handoff). Either way an entity finishes what's in its mailbox first, a persist
 // included, and what arrives meanwhile waits here for the entity's next incarnation, in order.
+// A type with a handoff message tells its entities that message first, on a drain, and waits a
+// bound for each to stop itself, so it can finish work in flight that its mailbox doesn't show,
+// such as a child's call (decision 0053).
 // With `remember`, the shard records the entities it starts in the store, and starts them all
 // again wherever it starts next.
 import { actor } from '../actor.js';
@@ -37,7 +40,8 @@ type ShardInternalMsg =
       readonly id: string;
       readonly result: Result<void>;
     }
-  | { readonly t: 'rewrite'; readonly id: string };
+  | { readonly t: 'rewrite'; readonly id: string }
+  | { readonly t: 'handoffDue'; readonly id: string };
 
 /** A message only this node can send a shard: none decodes from the wire as one. */
 export class ShardInternal {
@@ -60,6 +64,11 @@ export interface ShardEnv {
   /** Record started entities in the store, and start them all again when the shard starts. */
   readonly remember: boolean;
   readonly store: ShardStore;
+  /**
+   * What each entity is told on a drain, as the codec encoded it, and how long the shard waits for
+   * it to stop itself. Undefined: entities stop once their mailbox is empty.
+   */
+  readonly handoff: { readonly message: string; readonly waitMs: number } | undefined;
 }
 
 /** The path an entity's messages are addressed to, and dead letters name: `/sharding/<type>/<id>`. */
@@ -105,8 +114,12 @@ interface Entity {
   readonly ref: AnyRef;
   /** When the shard last gave it a message, by the scheduler's clock. */
   lastAt: number;
-  /** The shard has asked it to stop once its mailbox is empty. */
-  stopping: boolean;
+  /**
+   * `asked`: it has been told the handoff message, and has until its bound to stop itself. `idle`:
+   * the shard has asked it to stop once its mailbox is empty. Either way, what arrives now waits
+   * for its next incarnation.
+   */
+  stopping: false | 'asked' | 'idle';
   /** What arrived after that, for its next incarnation. */
   readonly held: Checked[];
 }
@@ -151,6 +164,9 @@ class Shard {
         return;
       case 'written':
         this.#onWritten(msg.op, msg.id, msg.result);
+        return;
+      case 'handoffDue':
+        this.#onHandoffDue(msg.id);
         return;
       case 'rewrite':
         // Still running, still remembered, and the shard staying: try the write again.
@@ -213,7 +229,7 @@ class Shard {
    */
   #deliver(id: string, messages: readonly Checked[]): void {
     let entity = this.#entities.get(id);
-    if (entity?.stopping === true) {
+    if (entity !== undefined && entity.stopping !== false) {
       entity.held.push(...messages);
       return;
     }
@@ -224,7 +240,7 @@ class Shard {
     const { hooks } = this.#env;
     for (const { value, from } of messages) hooks.tellFrom(entity.ref, value, from);
     entity.lastAt = this.#ctx.now();
-    if (this.#draining) this.#stopWhenIdle(entity);
+    if (this.#draining) this.#retire(entity);
   }
 
   /** Spawns entity `id`. On failure, `messages` are dead letters. */
@@ -252,9 +268,10 @@ class Shard {
   }
 
   #stopWhenIdle(entity: Entity): void {
-    if (entity.stopping) return;
-    entity.stopping = true;
+    if (entity.stopping === 'idle') return;
+    entity.stopping = 'idle';
     this.#ctx.timers.cancel(idleKey(entity.id));
+    this.#ctx.timers.cancel(handoffKey(entity.id));
     this.#env.hooks.stopWhenIdle(entity.ref);
   }
 
@@ -265,8 +282,9 @@ class Shard {
     const entity = this.#entities.get(id);
     this.#entities.delete(id);
     this.#ctx.timers.cancel(idleKey(id));
+    this.#ctx.timers.cancel(handoffKey(id));
     if (entity === undefined) return;
-    if (!entity.stopping) {
+    if (entity.stopping === false) {
       // It stopped itself, or its supervision stopped it: a remembered one is forgotten, and its
       // next message starts it again.
       if (this.#env.remember && this.#remembered.delete(id)) this.#write('forget', id);
@@ -285,7 +303,7 @@ class Shard {
   #onIdle(id: string): void {
     const entity = this.#entities.get(id);
     const idleMs = this.#env.idleMs;
-    if (entity === undefined || entity.stopping || idleMs === undefined) return;
+    if (entity === undefined || entity.stopping !== false || idleMs === undefined) return;
     // One timer per entity, armed for what's left of the idle time rather than reset on every
     // message.
     const left = entity.lastAt + idleMs - this.#ctx.now();
@@ -298,8 +316,45 @@ class Shard {
   /** Stops every entity once it has handled what it has, then the shard itself. */
   #drain(): void {
     this.#draining = true;
-    for (const entity of this.#entities.values()) this.#stopWhenIdle(entity);
+    for (const entity of this.#entities.values()) this.#retire(entity);
     this.#finishDrain();
+  }
+
+  /**
+   * Asks an entity to stop for a drain: with the type's handoff message, which it handles after
+   * what's already in its mailbox, or else once its mailbox is empty.
+   */
+  #retire(entity: Entity): void {
+    const { handoff, codec, hooks } = this.#env;
+    if (entity.stopping !== false) return;
+    // Decoded for each entity, so none shares the message with another. It encoded at init, so
+    // decoding it fails only if a ref in it no longer resolves: then there's nothing to tell.
+    const decoded = handoff === undefined ? undefined : codec.decode(handoff.message);
+    if (handoff === undefined || decoded?.ok !== true) {
+      this.#stopWhenIdle(entity);
+      return;
+    }
+    entity.stopping = 'asked';
+    this.#ctx.timers.cancel(idleKey(entity.id));
+    hooks.tellFrom(entity.ref, decoded.value, undefined);
+    this.#ctx.timers.startSingle(
+      handoffKey(entity.id),
+      new ShardInternal({ t: 'handoffDue', id: entity.id }),
+      handoff.waitMs,
+    );
+  }
+
+  /** An entity told the handoff message hasn't stopped within its bound: it stops when idle. */
+  #onHandoffDue(id: string): void {
+    const entity = this.#entities.get(id);
+    if (entity?.stopping !== 'asked') return;
+    const { hooks, type, handoff } = this.#env;
+    const path = entityPath(type, id);
+    hooks.log.warn(
+      `sharding: ${path} didn't stop within handoff.waitMs (${String(handoff?.waitMs)} ms), so it stops once its mailbox is empty`,
+      { id },
+    );
+    this.#stopWhenIdle(entity);
   }
 
   #finishDrain(): void {
@@ -371,4 +426,8 @@ class Shard {
 
 function idleKey(id: string): string {
   return `idle-${id}`;
+}
+
+function handoffKey(id: string): string {
+  return `handoff-${id}`;
 }

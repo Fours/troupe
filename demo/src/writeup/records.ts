@@ -57,6 +57,7 @@ export const RECORDS = {
   '0050': '0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation',
   '0051': '0051-two-versions-in-one-cluster',
   '0052': '0052-a-leaving-region-says-farewell',
+  '0053': '0053-a-handoff-can-wait-for-the-entity',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

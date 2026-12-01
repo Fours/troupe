@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
+## Unreleased
+
+For Steadfast's milestone 5, and anyone whose entities have work in flight outside their mailbox: a handoff that waits for the entity. Nothing that worked in 1.2.1 changes, and a type without the new option drains exactly as before. The API reports gain only the option ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
+
+- `EntityTypeOptions.handoff: { message, waitMs }`. When a shard is handed off, by a rebalance or a graceful leave, each of its entities is told `message`, after what's already in its mailbox, and the shard waits for it to stop itself, for `waitMs` at most (10,000 by default). One still running then stops once its mailbox is empty, as without the option, with a warning, and only then is the lease released. A lost lease, a downed node and a kill never wait. `message` must be JSON plus refs, checked by `sharding.init`, and each entity gets a copy of its own. An entity that stops itself when told isn't forgotten, so `remember` starts it on the shard's next node ([0053](https://github.com/Fours/troupe/blob/main/docs/decisions/0053-a-handoff-can-wait-for-the-entity.md)).
+- `/rehearsal` needs no change: a graceful leave in a plan drains with the message, as `cluster.leave()` does.
+
 ## 1.2.1 (2026-12-01)
 
 A patch for rolling restarts. Nothing in the API changes, and the API reports are as they were in 1.2.0.
