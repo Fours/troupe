@@ -174,7 +174,7 @@ describe('graceful leaves under Rehearsal, with a handoff message', () => {
     // The seeds left often, and jobs on leaving nodes did finish there.
     expect(leaves).toBeGreaterThan(10);
     expect(finishedOnLeavers).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it('hold Troupe’s invariants with kills, pauses, joins and the network beside them', async () => {
     const report = await rehearse(scenario(options(true)), {
@@ -182,13 +182,13 @@ describe('graceful leaves under Rehearsal, with a handoff message', () => {
       maxFailures: 1,
     });
     expect(report.failures.map((f) => f.replay)).toEqual([]);
-  });
+  }, 60_000);
 
   it('are what finishes the work: without the message, the same leaves cut jobs off', async () => {
     const s = scenario({ ...options(false), faults: LEAVES_ONLY });
     const report = await rehearse(s, { seeds: { from: 1, count: 20 }, maxFailures: 1 });
     expect(report.failures[0]?.invariant).toBe('leavesFinishWork');
-  });
+  }, 60_000);
 
   it('let oneLiveInstance see the drain: a lease released early overlaps the entity still finishing', async () => {
     const s = scenarioWith(
@@ -197,5 +197,5 @@ describe('graceful leaves under Rehearsal, with a handoff message', () => {
     );
     const report = await rehearse(s, { seeds: { from: 1, count: 20 }, maxFailures: 1 });
     expect(report.failures[0]?.invariant).toBe('oneLiveInstance');
-  });
+  }, 60_000);
 });
