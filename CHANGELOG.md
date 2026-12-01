@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
+## Unreleased
+
+For Steadfast's milestone 5, and any library built on sharding. Nothing that worked in 1.3.0 changes, and the API report for `/cluster` gains only the field ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
+
+- `Cluster.system` is the system passed to `joinCluster`. A library that takes a cluster spawns its own actors there, and can't be handed another node's system by mistake ([0054](https://github.com/Fours/troupe/blob/main/docs/decisions/0054-a-cluster-names-its-system.md)).
+
 ## 1.3.0 (2026-12-01)
 
 For Steadfast's milestone 5, and anyone whose entities have work in flight outside their mailbox: a handoff that waits for the entity. Nothing that worked in 1.2.1 changes, and a type without the new option drains exactly as before. The API reports gain only the option ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).

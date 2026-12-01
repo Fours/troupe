@@ -504,7 +504,9 @@ export function WriteUp({ data }: { data: WriteupData }) {
               order, so nothing they sent it before is lost when it stops <Record id="0052" />. An
               entity type can also name a message each entity is told as its shard moves, and the
               shard waits a while for it to stop itself, so work it has in flight, such as a call it
-              is waiting on, finishes before it moves <Record id="0053" />.
+              is waiting on, finishes before it moves <Record id="0053" />. A cluster names the
+              system that joined, so a library on top of sharding, such as Steadfast, spawns its own
+              actors on the right node from the cluster alone <Record id="0054" />.
             </p>
 
             <h3>When a node dies</h3>

@@ -73,3 +73,4 @@ When you change a decision, update its record in the same commit as the code.
 | [0051](0051-two-versions-in-one-cluster.md) | A cluster on two versions is tested, 1.0.0 from npm beside the build, both ways | Accepted | 6 |
 | [0052](0052-a-leaving-region-says-farewell.md) | A leaving region says farewell, and sends back what reaches it until its peers have answered | Accepted | 6 |
 | [0053](0053-a-handoff-can-wait-for-the-entity.md) | An entity type can name a message its entities are told on a handoff, and the shard waits a bound for each to stop itself | Accepted | After 6, for Steadfast |
+| [0054](0054-a-cluster-names-its-system.md) | A cluster names the system that joined, so a library needs only the cluster | Accepted | After 6, for Steadfast |

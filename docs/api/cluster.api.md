@@ -22,6 +22,7 @@ export interface Cluster {
         readonly uid: number;
     };
     readonly sharding: Sharding;
+    readonly system: ActorSystem;
     readonly whenUp: Promise<void>;
 }
 

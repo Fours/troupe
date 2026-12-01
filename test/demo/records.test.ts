@@ -54,7 +54,8 @@ describe("the write-up's record links", () => {
   // alongside milestone 5 for Steadfast, is told where Backstage is, in the browser section.
   // Milestone 6's hardening comes after 1.0, in What's next, and so does the test of a cluster on
   // two versions, its stretch goal. 0052, a leaving region's farewell, and 0053, the handoff
-  // message, are told with leaving, in the cluster section.
+  // message, are told with leaving, in the cluster section, and 0054, a cluster naming its
+  // system, with sharding there.
   const ELSEWHERE: Readonly<Record<string, string>> = {
     '0045': 'browser',
     '0046': 'next',
@@ -63,6 +64,7 @@ describe("the write-up's record links", () => {
     '0051': 'next',
     '0052': 'cluster',
     '0053': 'cluster',
+    '0054': 'cluster',
   };
   it('cite every record from 0033 on in the Rehearsal section', () => {
     const section = (id: string) => {

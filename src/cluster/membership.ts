@@ -88,6 +88,12 @@ export interface Member {
 
 /** This node's place in a cluster. */
 export interface Cluster {
+  /**
+   * The system that joined, from `joinCluster`'s first argument: the node itself. A library that
+   * takes a cluster spawns its own actors here, beside the entities it routes to, and can't be
+   * handed a system from another node by mistake (decision 0054).
+   */
+  readonly system: ActorSystem;
   /** This node: its address, as other nodes reach it, and its uid, new on every start. */
   readonly self: { readonly address: string; readonly uid: number };
   /**
@@ -385,6 +391,7 @@ class Membership {
       }),
     );
     this.api = Object.freeze({
+      system,
       self: Object.freeze({ address, uid }),
       members,
       whenUp,

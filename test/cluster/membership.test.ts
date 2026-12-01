@@ -182,6 +182,17 @@ describe('joining', () => {
     expect(table(c.node(0))).toEqual([`solo#${String(c.node(0).remoting.self.uid)} up`]);
   });
 
+  it('names the system that joined, on every node', async () => {
+    const c = await cluster();
+    const systems = c.nodes.map((n) => clusterOf(n).system);
+    c.nodes.forEach((n, i) => {
+      expect(systems[i]).toBe(n.system);
+    });
+    expect(new Set(systems).size).toBe(c.nodes.length);
+    // The cluster is frozen, so nothing can point it at another system afterwards.
+    expect(Object.isFrozen(clusterOf(c.node(0)))).toBe(true);
+  });
+
   it('joins a node that isn’t a seed through one', async () => {
     const c = await cluster({
       addresses: ['node-1', 'node-2', 'extra'],
