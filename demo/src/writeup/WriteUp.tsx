@@ -597,10 +597,11 @@ export function WriteUp({ data }: { data: WriteupData }) {
               shrinks itself, with faults coming out and the rest getting shorter, to the smallest
               plan that still breaks it, which replays exactly from one printed line{' '}
               <Record id="0034" />. The line names the version that printed it, since a fix anywhere
-              in the cluster can change what a seed’s run does <Record id="0039" />. A scenario can
-              add faults of its own to the plan, such as an outside service that rate limits or
-              hangs, and they’re drawn, shrunk and replayed with the cluster’s, while notes of its
-              own in the history tell its invariants what happened outside the journal{' '}
+              in the cluster can change what a seed’s run does <Record id="0039" />, and the version
+              of the code under test beside it, when its scenario gives one <Record id="0055" />. A
+              scenario can add faults of its own to the plan, such as an outside service that rate
+              limits or hangs, and they’re drawn, shrunk and replayed with the cluster’s, while
+              notes of its own in the history tell its invariants what happened outside the journal{' '}
               <Record id="0049" />. Its code on a node runs on the node’s own clock, and its
               invariants can say which endings are a stated limit rather than a bug, counted apart{' '}
               <Record id="0050" />. Getting there tightened a few public pieces on the way: the JSON

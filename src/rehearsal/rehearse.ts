@@ -9,7 +9,7 @@ import { checkInt, checkKeys, describe } from '../checks.js';
 import { VERSION } from '../version.js';
 import type { Violation } from './invariants.js';
 import type { FaultPlan } from './plan.js';
-import { decodeReplay, encodeReplay } from './replay.js';
+import { decodeReplay, encodeReplay, type ReplayLine } from './replay.js';
 import { scenarioInfo, type Run, type Scenario } from './scenario.js';
 import { shrink, type Shrunk } from './shrink.js';
 
@@ -265,6 +265,7 @@ export async function shrinkSeed(
     ...(shrunk.untilMs < world.durationMs ? { untilMs: shrunk.untilMs } : {}),
     ...(world.plant === undefined ? {} : { plant: world.plant }),
     violation: { invariant, message: shrunk.violation.message },
+    ...(s.version === undefined ? {} : { scenarioVersion: s.version }),
   });
   return {
     seed,
@@ -390,14 +391,16 @@ export interface Replayed {
  * Runs a replay line on `scenario` and checks it finds the violation the line recorded, or, for a
  * line from a run that passed, that it passes. A line that doesn't reproduce says so, since a run
  * is a pure function of its seed and plan: something in it isn't deterministic, or the line came
- * from another version of this package, which the message names. A seed's plan and history are
- * promised only within one version (decision 0039).
+ * from another version of this package, or of the code under test when the scenario gives its
+ * `version`, which the message names. A seed's plan and history are promised only within one
+ * version (decisions 0039 and 0055).
  * @throws TypeError for a line that can't be run on `scenario`.
  */
 export async function replay(scenario: Scenario, line: string): Promise<Replayed> {
   const decoded = decodeReplay(line);
   const recorded = decoded.violation;
-  const why = decoded.version === VERSION ? NOT_DETERMINISTIC : otherVersion(decoded.version);
+  const same = decoded.version === VERSION && decoded.scenarioVersion === scenario.version;
+  const why = same ? NOT_DETERMINISTIC : otherVersion(decoded, scenario.version);
   let run: Run | undefined;
   let violations: readonly Violation[];
   try {
@@ -439,11 +442,21 @@ const NOT_DETERMINISTIC =
   'scenario that reads Date.now, Math.random or a real timer, or code that changed since the ' +
   'line was recorded.';
 
-function otherVersion(version: string | undefined): string {
+function otherVersion(line: ReplayLine, scenarioVersion: string | undefined): string {
+  // Troupe's versions alone, as before 0055, unless either side gave the scenario's.
+  if (line.scenarioVersion === undefined && scenarioVersion === undefined) {
+    const troupe = line.version ?? 'a version before 1.0';
+    return (
+      `The line was recorded on ${troupe}, and this is ${VERSION}. A seed's plan and history ` +
+      'can change between versions (decision 0039), so replay it on the version that recorded it.'
+    );
+  }
+  const recorded = line.version === undefined ? 'a Troupe before 1.0' : `Troupe ${line.version}`;
+  const of = (v: string | undefined) => `, with the scenario at ${v ?? 'no version'}`;
   return (
-    `The line was recorded on ${version === undefined ? 'a version before 1.0' : version}, and ` +
-    `this is ${VERSION}. A seed's plan and history can change between versions (decision 0039), ` +
-    'so replay it on the version that recorded it.'
+    `The line was recorded on ${recorded}${of(line.scenarioVersion)}, and this is Troupe ` +
+    `${VERSION}${of(scenarioVersion)}. A seed's plan and history can change between versions of ` +
+    'either (decisions 0039 and 0055), so replay it on the versions that recorded it.'
   );
 }
 

@@ -231,6 +231,58 @@ describe('replay', () => {
     expect((await replay(festival, older)).reproduced).toBe(true);
   });
 
+  // Decision 0055: a library built on Troupe gives its scenario its own version, which a line
+  // records beside Troupe's, since a fix to either changes what a seed's run does.
+  it('records the scenario’s version, and names both when a line from another doesn’t reproduce', async () => {
+    const at = (version: string, invariants = festivalOptions('contract').invariants) =>
+      scenario({ ...festivalOptions('contract'), version, ...(invariants ? { invariants } : {}) });
+    const v1 = at('1.0.0');
+    const run = await v1.run({ seed: 3, plan: [], untilMs: 5_000 });
+    expect(v1.version).toBe('1.0.0');
+    expect(festival.version).toBeUndefined();
+    expect(decodeReplay(run.replay)).toMatchObject({ scenarioVersion: '1.0.0', version: VERSION });
+    expect(Object.keys(decodeReplay(run.replay)).slice(-2)).toEqual(['scenarioVersion', 'version']);
+    // A scenario with no version writes none.
+    expect(
+      decodeReplay((await festival.run({ seed: 3, plan: [], untilMs: 5_000 })).replay),
+    ).not.toHaveProperty('scenarioVersion');
+
+    const broke = [{ name: 'never', check: () => [found(1)] }];
+    const v2 = at('1.0.1', broke);
+    const troupe = VERSION.replace(/\./g, '\\.');
+    expect((await replay(v2, run.replay)).message).toMatch(
+      new RegExp(
+        `found test: broke\\. The line was recorded on Troupe ${troupe}, with the scenario at ` +
+          `1\\.0\\.0, and this is Troupe ${troupe}, with the scenario at 1\\.0\\.1\\. A seed's ` +
+          `plan and history can change between versions of either \\(decisions 0039 and 0055\\)`,
+      ),
+    );
+    // A line with no scenario version, on a scenario with one, and the other way round.
+    const before = await festival.run({ seed: 3, plan: [], untilMs: 5_000 });
+    expect((await replay(v2, before.replay)).message).toMatch(
+      /recorded on Troupe .*, with the scenario at no version, and this is Troupe .*, with the scenario at 1\.0\.1\./,
+    );
+    const strict = scenario({ ...festivalOptions('contract'), invariants: broke });
+    expect((await replay(strict, run.replay)).message).toMatch(
+      /with the scenario at 1\.0\.0, and this is Troupe .*, with the scenario at no version\./,
+    );
+    // On the same versions, it's the run that isn't deterministic.
+    expect((await replay(at('1.0.0', broke), run.replay)).message).toMatch(/isn't deterministic/);
+    // One from another version that does reproduce just says so.
+    expect((await replay(at('1.0.1'), run.replay)).reproduced).toBe(true);
+  });
+
+  it('refuses a scenario version that isn’t a non-empty string, and a line’s that isn’t a string', () => {
+    for (const version of ['', 1, null]) {
+      expect(() =>
+        scenario({ ...festivalOptions('contract'), version: version as unknown as string }),
+      ).toThrow(/scenario: version must be a non-empty string/);
+    }
+    expect(() =>
+      decodeReplay(b64('{"seed":1,"mode":"chaos","plan":[],"scenarioVersion":2}')),
+    ).toThrow(/scenarioVersion must be a string/);
+  });
+
   it('throws for a line it can’t run on the scenario, before anything starts', async () => {
     const run = await festival.run({ seed: 3, plan: [], untilMs: 1_000 });
     const chaos = scenario(festivalOptions('chaos'));

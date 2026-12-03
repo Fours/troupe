@@ -2,8 +2,9 @@
 // is a pure function of its seed and plan (decision 0034). It's base64url JSON, written here with
 // no runtime global, so it reads the same in every runtime (0004): the seed, the network mode,
 // the plan, where the run was cut short, the bug planted if there was one, the violation the
-// run found, so a replay can say whether it reproduced, and the package's version, since a seed's
-// plan and history are promised only within one (decision 0039).
+// run found, so a replay can say whether it reproduced, the scenario's version if it gave one
+// (decision 0055), and the package's version, since a seed's plan and history are promised only
+// within one (decision 0039).
 
 import { describe } from '../checks.js';
 import type { Plant } from '../internal.js';
@@ -23,6 +24,12 @@ export interface ReplayLine {
   /** The violation the run found, which a replay must find again. None for a run that passed. */
   readonly violation?: { readonly invariant: string; readonly message: string };
   /**
+   * The version of the code under test, as its scenario's `version` gave it, so a line from
+   * another version of a library built on Troupe says so (decision 0055). None when the scenario
+   * gave none.
+   */
+  readonly scenarioVersion?: string;
+  /**
    * The package version that recorded it. Lines from before 1.0 have none. Encoding always
    * writes this version's.
    */
@@ -30,7 +37,16 @@ export interface ReplayLine {
 }
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const KEYS = new Set(['seed', 'mode', 'plan', 'untilMs', 'plant', 'violation', 'version']);
+const KEYS = new Set([
+  'seed',
+  'mode',
+  'plan',
+  'untilMs',
+  'plant',
+  'violation',
+  'scenarioVersion',
+  'version',
+]);
 
 /** `line` as a replay line: seed first, as it prints, and this package's version last. */
 export function encodeReplay(line: ReplayLine): string {
@@ -40,6 +56,7 @@ export function encodeReplay(line: ReplayLine): string {
   if (line.violation !== undefined) {
     ordered.violation = { invariant: line.violation.invariant, message: line.violation.message };
   }
+  if (line.scenarioVersion !== undefined) ordered.scenarioVersion = line.scenarioVersion;
   ordered.version = VERSION;
   // Escaped to ASCII, so each character is one byte and the encoding needs no UTF-8 step.
   const json = JSON.stringify(ordered).replace(
@@ -97,8 +114,8 @@ function checkRequired(r: Record<string, unknown>): Pick<ReplayLine, 'seed' | 'm
 
 function checkOptional(
   r: Record<string, unknown>,
-): Pick<ReplayLine, 'untilMs' | 'plant' | 'violation' | 'version'> {
-  const { untilMs, plant, version } = r;
+): Pick<ReplayLine, 'untilMs' | 'plant' | 'violation' | 'scenarioVersion' | 'version'> {
+  const { untilMs, plant, scenarioVersion, version } = r;
   if (untilMs !== undefined && (typeof untilMs !== 'number' || !Number.isSafeInteger(untilMs))) {
     throw new TypeError(`replay: the line's untilMs must be an integer, got ${describe(untilMs)}`);
   }
@@ -106,6 +123,11 @@ function checkOptional(
     throw new TypeError(`replay: the line's plant must be a name, got ${describe(plant)}`);
   }
   const violation = checkViolation(r.violation);
+  if (scenarioVersion !== undefined && typeof scenarioVersion !== 'string') {
+    throw new TypeError(
+      `replay: the line's scenarioVersion must be a string, got ${describe(scenarioVersion)}`,
+    );
+  }
   if (version !== undefined && typeof version !== 'string') {
     throw new TypeError(`replay: the line's version must be a string, got ${describe(version)}`);
   }
@@ -113,6 +135,7 @@ function checkOptional(
     ...(untilMs === undefined ? {} : { untilMs }),
     ...(plant === undefined ? {} : { plant: plant as Plant }),
     ...(violation === undefined ? {} : { violation }),
+    ...(scenarioVersion === undefined ? {} : { scenarioVersion }),
     ...(version === undefined ? {} : { version }),
   };
 }

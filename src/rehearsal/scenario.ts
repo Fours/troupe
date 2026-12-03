@@ -208,6 +208,13 @@ export interface ScenarioOptions {
   invariants?: readonly Invariant[];
   /** How long an actor may be busy on one message before the run stalls. Default 30,000. */
   stallAfterMs?: number;
+  /**
+   * The version of the code under test, such as a library's own, when it isn't Troupe's. A
+   * replay line records it beside Troupe's version, and {@link replay} names both when a line
+   * from another one doesn't reproduce, since a fix to either can change what a seed's run does
+   * (decision 0055). Default none.
+   */
+  version?: string;
 }
 
 /**
@@ -260,6 +267,8 @@ export interface Run {
 export interface Scenario {
   /** The network mode its runs use, from `faults.network`. */
   readonly mode: NetworkMode;
+  /** The version of the code under test, from its options, if they gave one (decision 0055). */
+  readonly version?: string;
   /**
    * Runs it once: from `seed`, with `plan` in place of the one the seed draws, or from a replay
    * line.
@@ -304,6 +313,7 @@ const OPTIONS = new Set([
   'faults',
   'invariants',
   'stallAfterMs',
+  'version',
 ]);
 const CLUSTER_OPTIONS = new Set([
   'name',
@@ -335,6 +345,7 @@ interface Checked {
   readonly faults: CheckedFaults;
   readonly invariants: readonly Invariant[];
   readonly stallAfterMs: number | undefined;
+  readonly version: string | undefined;
   readonly world: PlanWorld;
 }
 
@@ -372,6 +383,7 @@ export function scenarioWith(opts: ScenarioOptions, internals: ScenarioInternals
   const checked = checkOptions(opts);
   const made: Scenario = {
     mode: checked.faults.mode,
+    ...(checked.version === undefined ? {} : { version: checked.version }),
     plan: (seed) => {
       checkSeed(seed);
       return drawPlan(stream(seed, 'plan'), checked.world, checked.faults);
@@ -391,6 +403,7 @@ export function scenarioWith(opts: ScenarioOptions, internals: ScenarioInternals
         ...(first === undefined
           ? {}
           : { violation: { invariant: first.invariant, message: first.message } }),
+        ...(checked.version === undefined ? {} : { scenarioVersion: checked.version }),
       });
       return { seed, plan, untilMs, history, violations, expected, replay };
     },
@@ -483,6 +496,11 @@ function checkOptions(opts: ScenarioOptions): Checked {
   const faults = checkFaults(opts.faults, { hosts: [...nodes, ...spares], spares, clients });
   const invariants = checkInvariantList(opts.invariants ?? [], faults.mode);
   if (opts.stallAfterMs !== undefined) checkInt(opts.stallAfterMs, 'scenario: stallAfterMs');
+  if (opts.version !== undefined && (typeof opts.version !== 'string' || opts.version === '')) {
+    throw new TypeError(
+      `scenario: version must be a non-empty string, got ${describe(opts.version)}`,
+    );
+  }
   const quietFrom = durationMs - quietMs;
   return {
     nodes,
@@ -499,6 +517,7 @@ function checkOptions(opts: ScenarioOptions): Checked {
     faults,
     invariants,
     stallAfterMs: opts.stallAfterMs,
+    version: opts.version,
     world: {
       hosts: [...nodes, ...spares],
       spares,

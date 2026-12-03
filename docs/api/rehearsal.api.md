@@ -419,6 +419,7 @@ export interface Scenario {
     readonly mode: NetworkMode;
     plan(seed: number): FaultPlan;
     run(opts: RunOptions): Promise<Run>;
+    readonly version?: string;
 }
 
 // @public
@@ -456,6 +457,7 @@ export interface ScenarioOptions {
     setup: (ctx: SetupContext) => SetupResult;
     spares?: readonly string[];
     stallAfterMs?: number;
+    version?: string;
     workload?: (ctx: WorkloadContext) => void;
 }
 
