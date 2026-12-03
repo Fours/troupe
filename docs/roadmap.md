@@ -162,3 +162,4 @@ Spec: [milestone-6.md](milestone-6.md).
 - Durable timers and reminders for persistent entities
 - Routers and pools
 - A browser-to-server transport, so the same actors run on both ends
+- **Asked by Steadfast** (its milestone 5's open question 11, raised in its milestone 6, T4): export Rehearsal's readings of a history from `/rehearsal`, `instances` (each entity's live instances) and whether a run went past the lease's margin, as `invariants.ts` computes it, or let `checkInvariants` take a list of invariants that say the journal held. Steadfast's cluster invariants read the same documented history entries in its `src/evals/history.ts` until a release has them. Additive, so a minor version
