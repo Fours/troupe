@@ -81,6 +81,7 @@ const orders = (inventory: ActorRef<StockMsg>) =>
 - Make a kit per test, in `beforeEach`, and `await kit.shutdown()` in `afterEach`: probe names are unique per kit, and a shut kit can't be used. Make each probe once per test, not per message: `kit.probe()` with no name generates one, never `Math.random()`.
 - A probe records what it's sent. Settle or advance first, then assert: `probe.expectMessage(value)`, `expectNoMessage()`, `messages()`. Each of them takes what it returns, so a second `messages()` gives only what arrived since.
 - An ask from a test resolves only once the kit runs: start it, `await kit.settle()`, then await it.
+- `settle` waits only for the kit's actors. A promise your test holds from outside them, such as a library's handle or a call that never answers, neither keeps `settle` busy nor is settled by it, and it may be waiting on a timer only `advance` fires. Advance in steps until it has settled, then await it.
 - `kit.events` has every `SystemEvent`, which narrows by `type`: no casts needed. Every event also has `seq` and `at`, its time on the kit's clock, from a wrapper around the union.
 
 ```ts

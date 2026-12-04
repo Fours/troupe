@@ -66,6 +66,23 @@ export interface TestKit {
    * nodes, are still doing. Drive several systems with a loop of your own, as
    * `ManualScheduler`'s example does. An `ask` from a test resolves only
    * once settled: `const reply = ref.ask(...)`, then `await kit.settle()`, then `await reply`.
+   *
+   * It doesn't wait for a promise your test holds. A promise from outside the kit's actors, such
+   * as a library's handle, a read of a journal or a call that never answers, neither keeps
+   * `settle` busy nor is settled by it: `settle` returns once the actors are idle, and the
+   * promise may still be waiting on a timer that only `advance` fires. To wait for one, advance
+   * in steps until it has settled, rather than awaiting it straight after `settle`.
+   * @example Waiting for a promise from outside the kit's actors
+   * ```ts
+   * import { createTestKit } from '@kylewillett/troupe/testkit';
+   * declare function startSomething(): Promise<string>;
+   *
+   * const kit = createTestKit();
+   * let done = false;
+   * const result = startSomething().finally(() => (done = true));
+   * for (let i = 0; !done && i < 100; i++) await kit.advance(1_000);
+   * await result;
+   * ```
    * @throws SettleTimeoutError if actors are still busy after 1,000 real event-loop ticks.
    */
   settle(): Promise<void>;
@@ -86,7 +103,11 @@ export interface TestKit {
   shutdown(): Promise<void>;
 }
 
-/** Thrown by `settle` when actors stay busy, for example awaiting a promise that never settles. */
+/**
+ * Thrown by `settle` when actors stay busy, for example awaiting a promise that never settles.
+ * Only the kit's actors count: a promise a test awaits outside them never causes it, and never
+ * settles through `settle` alone (see `TestKit.settle`).
+ */
 export class SettleTimeoutError extends Error {
   /** Always `"SettleTimeoutError"`, so the error can be recognized without `instanceof`. */
   override readonly name = 'SettleTimeoutError';
