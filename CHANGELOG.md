@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
-## Unreleased
+## 1.6.0 (2026-12-07)
 
 For Steadfast's milestone 7, whose Audition ran 500-step agent runs under one `kit.settle()`. Nothing that worked in 1.5.1 changes, and the API report for `/testkit` only gains a line ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
 
