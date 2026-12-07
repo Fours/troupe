@@ -55,6 +55,7 @@ export interface TestKit {
 // @public
 export interface TestKitOptions {
     seed?: number;
+    settleTicks?: number;
     startTime?: number;
     system?: Omit<ActorSystemOptions, 'scheduler' | 'random' | 'logger'>;
 }

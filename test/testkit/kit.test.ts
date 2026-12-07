@@ -30,6 +30,12 @@ describe('createTestKit', () => {
     expect(() => createTestKit({ seed: 1.5 })).toThrow(TypeError);
   });
 
+  it('rejects settleTicks that is not a positive integer', () => {
+    for (const settleTicks of [0, -1, 1.5, Number.NaN, Infinity]) {
+      expect(() => createTestKit({ settleTicks })).toThrow(/settleTicks must be a positive/);
+    }
+  });
+
   it('passes system options through', () => {
     const kit = createTestKit({ system: { name: 'kit-test' } });
     expect(kit.system.name).toBe('kit-test');
@@ -98,7 +104,71 @@ describe('createTestKit', () => {
       actor<'hang', null>({ initial: null, receive: () => new Promise<null>(() => {}) }),
     );
     ref.tell('hang');
-    await expect(kit.settle()).rejects.toThrow(SettleTimeoutError);
+    const settled = kit.settle();
+    await expect(settled).rejects.toThrow(SettleTimeoutError);
+    await expect(settled).rejects.toThrow(
+      'settle: 1 actor(s) busy after 1000 ticks, and nothing ran in the last 10; ' +
+        'is one awaiting a promise that never settles?',
+    );
+  });
+
+  // Steadfast's long runs (its Audition, round three): each step pipes a promise with a signal,
+  // so no actor counts as busy, yet work arrives on every tick until the cap.
+  /** Pipes a settled promise to itself, with a signal, `steps` times, then tells `done`. */
+  function chain(steps: number, done: ActorRef<number>) {
+    const { signal } = new AbortController();
+    return actor<number, null>({
+      initial: null,
+      receive: (s, n, ctx) => {
+        if (n === steps) done.tell(n);
+        else ctx.pipeToSelf(Promise.resolve(n + 1), (r) => (r.ok ? r.value : -1), { signal });
+        return s;
+      },
+    });
+  }
+
+  it('says a run that is still making progress is not stuck, and settles on again', async () => {
+    const kit = createTestKit();
+    const done = kit.probe<number>();
+    kit.system.spawn(chain(1_100, done.ref)).tell(0);
+    const settled = kit.settle();
+    await expect(settled).rejects.toThrow(
+      'settle: still running after 1000 ticks (0 actor(s) busy and 1 pipe(s) with a signal ' +
+        'pending), and work ran in the last 10, so nothing looks stuck: a long run of async ' +
+        "steps outlasts one settle. Call settle again until it returns, or raise createTestKit's " +
+        'settleTicks',
+    );
+    done.expectNoMessage();
+    for (let i = 0; i < 10; i++) {
+      try {
+        await kit.settle();
+        break;
+      } catch (error) {
+        expect(error).toBeInstanceOf(SettleTimeoutError);
+      }
+    }
+    done.expectMessage(1_100);
+  });
+
+  it('runs as many ticks as settleTicks gives it, in settle and in advance', async () => {
+    const kit = createTestKit({ settleTicks: 1_200 });
+    const done = kit.probe<number>();
+    kit.system.spawn(chain(1_100, done.ref)).tell(0);
+    await kit.settle();
+    done.expectMessage(1_100);
+
+    const small = createTestKit({ settleTicks: 20 });
+    const smallDone = small.probe<number>();
+    small.system.spawn(chain(100, smallDone.ref)).tell(0);
+    await expect(small.advance(1)).rejects.toThrow(/still running after 20 ticks/);
+  });
+
+  it('says a hang is stuck under a small settleTicks too', async () => {
+    const kit = createTestKit({ settleTicks: 3 });
+    kit.system
+      .spawn(actor<'hang', null>({ initial: null, receive: () => new Promise<null>(() => {}) }))
+      .tell('hang');
+    await expect(kit.settle()).rejects.toThrow(/busy after 3 ticks, and nothing ran/);
   });
 
   it('suggests pipeToSelf when a busy actor may be awaiting an ask', async () => {

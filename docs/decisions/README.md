@@ -75,3 +75,4 @@ When you change a decision, update its record in the same commit as the code.
 | [0053](0053-a-handoff-can-wait-for-the-entity.md) | An entity type can name a message its entities are told on a handoff, and the shard waits a bound for each to stop itself | Accepted | After 6, for Steadfast |
 | [0054](0054-a-cluster-names-its-system.md) | A cluster names the system that joined, so a library needs only the cluster | Accepted | After 6, for Steadfast |
 | [0055](0055-a-scenario-can-give-its-own-version.md) | A scenario can give the version of the code under test, and a replay line records it beside Troupe's | Accepted | After 6, for Steadfast |
+| [0056](0056-settle-says-whether-it-was-making-progress.md) | Settle's cap is a test kit option, and its error says whether work was still running | Accepted | After 6, for Steadfast |

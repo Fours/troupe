@@ -321,7 +321,10 @@ export function WriteUp({ data }: { data: WriteupData }) {
               bounds with its own timer, such as a call it cancels after a timeout, gets the same
               treatment once the actor pipes it with an abort signal. The signal aborting ends the
               pipe on the spot, so the pipe isn’t waiting on anything time can’t reach, and virtual
-              time is free to move on to the timer <Record id="0038" />.
+              time is free to move on to the timer <Record id="0038" />. Each piped result still
+              takes a real event-loop turn to arrive, and a settle gives up after a thousand of
+              them, so a long run of such steps outlasts one. The error says when work was still
+              running, rather than stuck, and a test can raise the cap <Record id="0056" />.
             </p>
           </section>
 

@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
+## Unreleased
+
+For Steadfast's milestone 7, whose Audition ran 500-step agent runs under one `kit.settle()`. Nothing that worked in 1.5.1 changes, and the API report for `/testkit` only gains a line ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
+
+- `TestKitOptions.settleTicks`: how many event-loop ticks one `settle`, and each settle inside `advance`, runs before it throws `SettleTimeoutError`. Default 1,000, as before ([0056](https://github.com/Fours/troupe/blob/main/docs/decisions/0056-settle-says-whether-it-was-making-progress.md)).
+- `SettleTimeoutError`'s message names the pipes with a signal still pending as well as the busy actors, and says whether work was still running when it gave up. A long run of async steps, which said "0 actor(s) still busy … is one awaiting a promise that never settles?", now says nothing looks stuck, and to settle again or raise `settleTicks`. A hang says nothing ran, with the same hints as before. The message's wording changes, so a test that matched it exactly needs updating.
+
 ## 1.5.1 (2026-12-03)
 
 A patch to the testkit's docs, from Steadfast's Audition (its decision 0030), where 11 of 36 runs expected `settle` to wait for a promise the test held. Nothing in the API changes, and the API reports are as they were in 1.5.0.
