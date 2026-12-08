@@ -16,3 +16,5 @@ mutation/
 .stryker-tmp/
 stryker.log
 audition/runs/
+# Claude Code's local settings, such as the preview's launch.json.
+.claude/
