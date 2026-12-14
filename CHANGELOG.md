@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
-## Unreleased
+## 1.7.0 (2026-12-13)
 
 For Signal Box's milestone 4, and anyone rehearsing a system that acts on something that must outlive every fault: a scenario's world. Nothing that worked in 1.6.0 changes, and seeds draw the same plans. The API report for `/rehearsal` gains lines, and changes six, none of them a break: `Fault` and `HistoryEntry`, open unions that gain a member as 0039 allows, and `scenario`, `ScenarioOptions`, `SetupContext` and the `setup` option, which gain a type parameter, `W`, that defaults to `undefined`, so code that names them without one means what it did ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
 
