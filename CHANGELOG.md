@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, only a major version breaks the API, and [0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md) says what the API is. Before it, a minor version could. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/troupe/tree/main/docs/decisions).
 
-## Unreleased
+## 1.8.0 (2026-12-14)
 
 For Signal Box's milestone 3, whose page has Backstage open on a railway at 256×: Backstage under a busy system. Nothing that worked in 1.7.0 changes, and the protocol is still version 2. The API report for `/backstage` only gains lines, among them a member of `Frame`, an open union that 0039 lets a minor add to ([0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md)).
 
