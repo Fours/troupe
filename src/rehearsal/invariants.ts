@@ -805,12 +805,18 @@ interface Running {
   /** `<address>#<uid>`. */
   readonly holder: string;
   readonly client: boolean;
+  /**
+   * The entity types it hosts, from its start entry, or `undefined` in a history without them,
+   * where a host hosts every type and a client none (decision 0057).
+   */
+  readonly hosts: readonly string[] | undefined;
 }
 
 /**
  * Once every fault has ended, within `withinMs`: every running node's member table agrees on who
  * is up, every node that's running is in it, every shard a running node holds is on its desired
- * owner, and every operation that begins from then on answers.
+ * owner among the running nodes that host its type, clients included (decision 0057), and every
+ * operation that begins from then on answers.
  */
 function recovers(opts: RecoversOptions): Invariant {
   const name = 'recovers';
@@ -861,6 +867,7 @@ function membersAt(
         node: e.node,
         holder: `${e.node}#${String(e.uid)}`,
         client: clients.includes(e.node),
+        hosts: e.hosts,
       });
       views.set(id, new Map());
     } else if (e.kind === 'stop') {
@@ -926,9 +933,9 @@ function heldAt(history: History, by: number): Map<string, string> {
   return held;
 }
 
-// Each shard a running node holds that isn't on its desired owner. One no running node holds has
-// nothing to check: a region takes a shard only when it has entities to run, and whether those
-// answer is `unanswered`'s check.
+// Each shard a running node holds that isn't on its desired owner, among the running nodes that
+// host its type. One no running node holds has nothing to check: a region takes a shard only when
+// it has entities to run, and whether those answer is `unanswered`'s check.
 function misplaced(
   name: string,
   by: number,
@@ -936,12 +943,12 @@ function misplaced(
   held: ReadonlyMap<string, string>,
 ): Violation[] {
   const live = new Set([...running.values()].map((r) => r.holder));
-  const hosts = [...running.values()].filter((r) => !r.client).map((r) => r.node);
   const out: Violation[] = [];
   for (const [lease, holder] of [...held].sort(([a], [b]) => a.localeCompare(b))) {
     if (!live.has(holder)) continue;
     const at = holder.slice(0, holder.lastIndexOf('#'));
-    const owner = desiredOwner(lease, hosts);
+    const type = lease.slice(0, lease.lastIndexOf('/'));
+    const owner = desiredOwner(lease, hostsOf(type, running));
     if (at === owner) continue;
     out.push({
       invariant: name,
@@ -952,6 +959,14 @@ function misplaced(
     });
   }
   return out;
+}
+
+// The running nodes that host `type`: as their start entries say, or, in a history without them,
+// every host and no client.
+function hostsOf(type: string, running: ReadonlyMap<string, Running>): string[] {
+  return [...running.values()]
+    .filter((r) => (r.hosts === undefined ? !r.client : r.hosts.includes(type)))
+    .map((r) => r.node);
 }
 
 // Each operation begun at `by` or later that completed without an answer.

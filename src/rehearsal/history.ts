@@ -21,7 +21,10 @@ export interface RunEntry {
   readonly nodes: readonly string[];
   /** The nodes that host shards but start only when the plan joins them. */
   readonly spares: readonly string[];
-  /** The nodes that route and run the workload, and host nothing. */
+  /**
+   * The nodes that run the workload, and that no node fault lands on. They host the types their
+   * setup hosts, which each one's {@link StartEntry.hosts} says.
+   */
   readonly clients: readonly string[];
   /** How long the run was to last, in ms of simulation time. */
   readonly durationMs: number;
@@ -49,6 +52,12 @@ export interface StartEntry {
   readonly uid: number;
   /** Its clock's drift as it started, drawn from its own stream. */
   readonly driftPpm: number;
+  /**
+   * The entity types it hosts, as its setup registered them with `sharding.init`, in the order it
+   * did (decision 0057). Missing from a history before 1.7.0, and from one built by hand, where
+   * `recovers` takes a host to host every type and a client none.
+   */
+  readonly hosts?: readonly string[];
 }
 
 /**
@@ -221,6 +230,21 @@ export interface NoteEntry {
 }
 
 /**
+ * An entry of the scenario's own, added by its world with `WorldContext.note` (decision 0057), at
+ * simulation time and tied to no node. Invariants should skip a `name` they don't know.
+ */
+export interface WorldNoteEntry {
+  /** Always `worldNote`. */
+  readonly kind: 'worldNote';
+  /** When it happened, in ms of simulation time. */
+  readonly time: number;
+  /** What it records, as the scenario named it. */
+  readonly name: string;
+  /** What it says, as JSON. None if the scenario gave none. */
+  readonly data?: JsonValue;
+}
+
+/**
  * One entry in a run's history. A minor version can add kinds of entry, and fields to one
  * (decision 0039), so an invariant should skip a `kind` it doesn't know.
  */
@@ -235,6 +259,7 @@ export type HistoryEntry =
   | CompleteEntry
   | DatabaseEntry
   | NoteEntry
+  | WorldNoteEntry
   | JournalEntry;
 
 /** A run's history: its entries, in the order they happened. Plain JSON. */

@@ -61,6 +61,7 @@ export const RECORDS = {
   '0054': '0054-a-cluster-names-its-system',
   '0055': '0055-a-scenario-can-give-its-own-version',
   '0056': '0056-settle-says-whether-it-was-making-progress',
+  '0057': '0057-a-scenario-has-a-world-beside-its-nodes',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

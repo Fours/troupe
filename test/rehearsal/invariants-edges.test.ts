@@ -741,6 +741,37 @@ describe('recovers at its edges', () => {
       expect(check(stale)).toEqual([misplaced(0)]);
     });
 
+    it('places a shard among the nodes whose start entries say they host its type', () => {
+      // n1 hosts t, n2 doesn't, and the crowd, a client, does (decision 0057).
+      const hosting = (hosts: Readonly<Record<string, readonly string[]>>): HistoryEntry[] =>
+        healed.map((e) => (e.kind === 'start' ? { ...e, hosts: hosts[e.node] ?? [] } : e));
+      const owner0 = desiredOwner('t/0', ['n1', 'crowd']) ?? '';
+      const notOwner0 = owner0 === 'n1' ? 'crowd' : 'n1';
+      const entries = hosting({ n1: ['t'], n2: ['u'], crowd: ['t'] });
+      expect(check([...entries, acquired(50, owner0, 0)])).toEqual([]);
+      expect(check([...entries, acquired(50, notOwner0, 0)])).toEqual([
+        {
+          invariant: 'recovers',
+          message: `at 1,200, shard t/0 was on ${notOwner0}, and belongs on ${owner0}`,
+          time: 1_200,
+          nodes: [holder(notOwner0), owner0],
+          entity: 't/0',
+        },
+      ]);
+      // A type only a client hosts belongs on it, and nowhere else.
+      const plant = hosting({ n1: [], n2: [], crowd: ['t'] });
+      expect(check([...plant, acquired(50, 'crowd', 0)])).toEqual([]);
+      expect(check([...plant, acquired(50, 'n1', 0)])).toEqual([
+        {
+          invariant: 'recovers',
+          message: 'at 1,200, shard t/0 was on n1, and belongs on crowd',
+          time: 1_200,
+          nodes: [holder('n1'), 'crowd'],
+          entity: 't/0',
+        },
+      ]);
+    });
+
     it('leaves out a shard whose holder isn’t running, and names a holder with nowhere to go', () => {
       const gone = [...healed, acquired(300, other(0), 0), stop(500, other(0))];
       expect(check(gone).filter((v) => v.entity !== undefined)).toEqual([]);
@@ -951,5 +982,29 @@ describe('checkInvariants at its edges', () => {
         expected: [],
       });
     }
+  });
+
+  it('sets apart what an invariant marks expected, whatever else the run found', () => {
+    // Decision 0050: a stated limit is never among the violations, in a run past the margin or
+    // not, and a journal invariant's own expected violation doesn't count as the journal failing.
+    const limit: Violation = { ...found('mine'), expected: 'a documented limit' };
+    const plain = found('mine');
+    for (const h of [history([]), PAST]) {
+      expect(checkInvariants([stub('mine', [limit, plain])], h)).toEqual({
+        violations: [plain],
+        expected: [limit],
+      });
+    }
+    const stated: Violation = { ...found('noStaleReads'), expected: 'stated' };
+    expect(
+      checkInvariants(
+        [
+          stub('oneLiveInstance', [overlap]),
+          stub('acknowledgedWritesKept'),
+          stub('noStaleReads', [stated]),
+        ],
+        PAST,
+      ),
+    ).toEqual({ violations: [], expected: [overlap, stated] });
   });
 });

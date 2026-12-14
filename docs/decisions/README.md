@@ -76,3 +76,4 @@ When you change a decision, update its record in the same commit as the code.
 | [0054](0054-a-cluster-names-its-system.md) | A cluster names the system that joined, so a library needs only the cluster | Accepted | After 6, for Steadfast |
 | [0055](0055-a-scenario-can-give-its-own-version.md) | A scenario can give the version of the code under test, and a replay line records it beside Troupe's | Accepted | After 6, for Steadfast |
 | [0056](0056-settle-says-whether-it-was-making-progress.md) | Settle's cap is a test kit option, and its error says whether work was still running | Accepted | After 6, for Steadfast |
+| [0057](0057-a-scenario-has-a-world-beside-its-nodes.md) | A scenario can have a world beside its nodes, on simulation time and outliving every fault, and a client can host entity types | Accepted | After 6, for Signal Box |

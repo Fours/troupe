@@ -24,6 +24,7 @@ export type {
   PauseFault,
   ReorderFault,
   ResetFault,
+  WorldFault,
 } from './plan.js';
 export type {
   CompleteEntry,
@@ -40,6 +41,7 @@ export type {
   SendEntry,
   StartEntry,
   StopEntry,
+  WorldNoteEntry,
 } from './history.js';
 export {
   invariants,
@@ -74,4 +76,6 @@ export {
   type SetupContext,
   type SetupResult,
   type WorkloadContext,
+  type WorldContext,
+  type WorldFaults,
 } from './scenario.js';

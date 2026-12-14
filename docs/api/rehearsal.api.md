@@ -138,7 +138,7 @@ export interface Failure {
 }
 
 // @public
-export type Fault = KillFault | PauseFault | LeaveFault | JoinFault | PartitionFault | ResetFault | DelayFault | ReorderFault | LoseFault | DuplicateFault | DiskFault | CutFault | JumpFault | DriftFault | OwnFault;
+export type Fault = KillFault | PauseFault | LeaveFault | JoinFault | PartitionFault | ResetFault | DelayFault | ReorderFault | LoseFault | DuplicateFault | DiskFault | CutFault | JumpFault | DriftFault | OwnFault | WorldFault;
 
 // @public
 export interface FaultEntry {
@@ -172,7 +172,7 @@ export type FaultPlan = readonly Fault[];
 export type History = readonly HistoryEntry[];
 
 // @public
-export type HistoryEntry = RunEntry | StartEntry | StopEntry | EventEntry | FaultEntry | InvokeEntry | SendEntry | CompleteEntry | DatabaseEntry | NoteEntry | JournalEntry;
+export type HistoryEntry = RunEntry | StartEntry | StopEntry | EventEntry | FaultEntry | InvokeEntry | SendEntry | CompleteEntry | DatabaseEntry | NoteEntry | WorldNoteEntry | JournalEntry;
 
 // @public
 export interface Invariant {
@@ -295,6 +295,7 @@ export interface OwnFaultOptions {
     lastingMs?: readonly [number, number];
     nodes?: readonly string[];
     weight?: number;
+    world?: boolean;
 }
 
 // @public
@@ -423,7 +424,7 @@ export interface Scenario {
 }
 
 // @public
-export function scenario(opts: ScenarioOptions): Scenario;
+export function scenario<W = undefined>(opts: ScenarioOptions<W>): Scenario;
 
 // @public
 export interface ScenarioCluster {
@@ -436,7 +437,7 @@ export interface ScenarioCluster {
 }
 
 // @public
-export interface ScenarioOptions {
+export interface ScenarioOptions<W = undefined> {
     clients?: readonly string[];
     cluster?: ScenarioCluster;
     database?: {
@@ -454,11 +455,12 @@ export interface ScenarioOptions {
     nodes: readonly string[];
     quietMs?: number;
     restartAfterMs?: number;
-    setup: (ctx: SetupContext) => SetupResult;
+    setup: (ctx: SetupContext<W>) => SetupResult;
     spares?: readonly string[];
     stallAfterMs?: number;
     version?: string;
     workload?: (ctx: WorkloadContext) => void;
+    world?: (ctx: WorldContext) => W;
 }
 
 // @public
@@ -481,7 +483,7 @@ export interface SendEntry {
 }
 
 // @public
-export interface SetupContext {
+export interface SetupContext<W = undefined> {
     readonly client: boolean;
     readonly cluster: Cluster;
     readonly db: {
@@ -491,8 +493,10 @@ export interface SetupContext {
     readonly inc: number;
     readonly node: string;
     readonly note: (name: string, data?: JsonValue) => void;
+    readonly onEnd: (listener: () => void) => () => void;
     readonly scheduler: Scheduler;
     readonly system: ActorSystem;
+    readonly world: W;
 }
 
 // @public
@@ -516,6 +520,7 @@ export class StallError extends Error {
 // @public
 export interface StartEntry {
     readonly driftPpm: number;
+    readonly hosts?: readonly string[];
     readonly inc: number;
     readonly kind: 'start';
     readonly node: string;
@@ -550,6 +555,36 @@ export interface WorkloadContext {
     readonly entity: <M>(type: string, id: string) => EntityHandle<M>;
     readonly now: number;
     readonly op: <M, R>(name: string, entity: EntityHandle<M>, run: (ref: ActorRef<M>) => Promise<R>) => void;
+}
+
+// @public
+export interface WorldContext {
+    readonly chance: Chance;
+    readonly faults: WorldFaults;
+    readonly note: (name: string, data?: JsonValue) => void;
+    readonly scheduler: Scheduler;
+}
+
+// @public
+export interface WorldFault {
+    readonly at: number;
+    readonly data?: JsonValue;
+    readonly ms: number;
+    readonly world: string;
+}
+
+// @public
+export interface WorldFaults {
+    readonly active: () => readonly WorldFault[];
+    readonly on: (listener: (fault: WorldFault, phase: 'begin' | 'end') => void) => () => void;
+}
+
+// @public
+export interface WorldNoteEntry {
+    readonly data?: JsonValue;
+    readonly kind: 'worldNote';
+    readonly name: string;
+    readonly time: number;
 }
 
 // (No @packageDocumentation comment for this package)

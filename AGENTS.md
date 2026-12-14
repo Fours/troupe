@@ -130,7 +130,8 @@ src/
                     pg pool it never imports (0016, 0017); pool.ts holds what it shares with
                     /cluster/postgres
   rehearsal/        the /rehearsal entry point, milestone 5 (any runtime): scenario.ts, scenario()
-                    and a run's world: nodes on their clocks, the plan carried out, the workload
+                    and a run's simulation: the scenario's world on simulation time, built before
+                    any node (0057), nodes on their clocks, the plan carried out, the workload
                     on simulation time, a process manager that restarts nodes that exit, and the
                     history recorded; plan.ts, faults as JSON, their checks, and drawing from the
                     plan stream; streams.ts, a stream per concern from one seed (0034);
@@ -177,8 +178,9 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     Rehearsal over 1,000 seeds, with the store that grants held leases it catches
                     (invariant.test.ts), shrinking, the replay line and rehearse
                     (rehearse.test.ts), faults and notes of a scenario's own and one-host
-                    scenarios (own.test.ts, 0049), and each planted bug's recorded hunt replayed
-                    (plants.test.ts, with the hunts in planted.ts)
+                    scenarios (own.test.ts, 0049), a scenario's world, onEnd, faults on the world
+                    and clients that host (world.test.ts, 0057), and each planted bug's recorded
+                    hunt replayed (plants.test.ts, with the hunts in planted.ts)
                     persistence/contract.ts is the journal contract every backend runs, and
                     cluster/shard-store-contract.ts the shard stores';
                     node/ tests the Node-only backends, lint.test.ts the lint config's boundaries,

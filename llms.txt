@@ -214,6 +214,8 @@ Several nodes on one `ManualScheduler`, an `inMemoryNetwork({ scheduler })`, one
 - `invariants.acknowledgedWritesKept({ write, kept })`: `kept` must find the write's own event, by an id the write sent. Summing a stream passes a lost write. With no id to find, call it with no options, and it still checks for gaps.
 - Skip history entries you don't use: a minor version can add kinds.
 
+What must outlive every fault, such as the trains and signals a system acts on, goes in `world: (ctx) => W`, built once per run on simulation time. Every `setup` gets it as `world`, and unhooks what it adds to it in `onEnd`. A client hosts what its setup registers with `host: true`.
+
 ## More
 
 - [README](README.md): every feature, with runnable examples. Its sections: Quick start, Defining actors, The hierarchy, Supervision, Timers and `pipeToSelf`, The testkit, Persistent actors, Clusters, Rehearsal, Pitfalls, Backstage.

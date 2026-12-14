@@ -145,7 +145,8 @@ const CLUSTER_TYPES = [
 const CLUSTER_POSTGRES_VALUES = ['postgresShardStore'];
 const CLUSTER_POSTGRES_TYPES = ['PostgresShardStore'];
 // The milestone 5 spec's Rehearsal, as of T6: scenarios, fault plans, histories, invariants,
-// rehearse, shrinking and replay. 1.1.0 adds faults and notes of a scenario's own (0049).
+// rehearse, shrinking and replay. 1.1.0 adds faults and notes of a scenario's own (0049), and
+// 1.7.0 a scenario's world (0057).
 const REHEARSAL_VALUES = ['StallError', 'invariants', 'rehearse', 'replay', 'scenario'];
 const REHEARSAL_TYPES = [
   'AcknowledgedWrite',
@@ -207,6 +208,10 @@ const REHEARSAL_TYPES = [
   'StopEntry',
   'Violation',
   'WorkloadContext',
+  'WorldContext',
+  'WorldFault',
+  'WorldFaults',
+  'WorldNoteEntry',
 ];
 // The milestone 4 spec's TCP transport.
 const TCP_VALUES = ['tcpTransport'];

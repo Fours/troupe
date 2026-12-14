@@ -555,7 +555,7 @@ for (const failure of report.failures) {
 console.log(`${String(report.seeds)} seeds, ${String(report.failures.length)} failed`);
 ```
 
-- **`setup`** runs on every incarnation of every node, with its `cluster`, its `system` and the run's simulated `db`. It registers the entity types and returns them, as your own nodes would. Each restart after a kill is a new incarnation, with its own clock.
+- **`setup`** runs on every incarnation of every node, with its `cluster`, its `system` and the run's simulated `db`. It registers the entity types and returns them, as your own nodes would. Each restart after a kill is a new incarnation, with its own clock. A client hosts whatever its setup registers with `host: true`, hence `host: !client` here.
 - **`workload`** runs on each client, every 50 to 250 ms by default. `op` starts an operation that the history records: when it began, every message it sent, and how it ended, `ok` with its reply, `failed`, or `unknown` when its ask timed out. Draw only from `chance`, so the workload repeats from the seed.
 - **`faults`** picks what each seed's plan draws: `nodes` (kills, pauses, graceful leaves, and joins of `spares`), `clocks` (drift, and the database's clock jumping), `network`, and `disks` (slow spells, hangs, errors, lost replies, and a node cut off from the database). `only` lists kinds instead, and `perMinute`, `concurrent` and `lastingMs` set how many and how long.
 - **The network's two modes** ([0035](docs/decisions/0035-safety-under-any-network-ordering-under-the-contract.md)). `contract`, which `network: true` means too, fails only as a real network does: partitions, resets, delay, and reordering across connections. `chaos` also loses, repeats and reorders single messages within a connection, which the `Transport` contract rules out. Safety must hold either way. `atMostOnce` and `orderPerPair` are checked only in contract mode.
@@ -616,6 +616,15 @@ Rehearsal's faults are on what Troupe simulates. Your actors may call something 
 - **The node's clock.** `scheduler`, also from `setup`'s context, is the incarnation's clock, the one its actors' timers run on. Give it to a stand-in that takes time to answer, or to a store that reads the time, so it drifts and pauses with the node and dies with it ([0050](docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
 - **Expected violations.** An invariant can mark a violation `expected`, with why: something your system documents it doesn't promise, such as a call that gives up once its retries run out. The run reports it in `run.expected`, apart from its violations, and it fails no seed ([0050](docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md)).
 - **One node is enough.** With a single host, node faults land on it, and every kill is a restart of the whole system.
+
+### A world beside the nodes
+
+Some of what your system acts on must outlive every fault to the nodes: a railway's trains and signals, a fleet of devices, a ledger at a bank. Build it in **`world`**, once per run, before any node starts ([0057](docs/decisions/0057-a-scenario-has-a-world-beside-its-nodes.md)):
+
+- **`world: (ctx) => W`** gets `scheduler`, simulation time, which never drifts or pauses, `chance`, a stream of its own from the seed, `note(name, data)`, which adds `{ kind: 'worldNote', time, name, data }` to the history, and `faults`, the faults of your own that land on it. Nothing else reaches it, so it steps on through every kill, pause and partition. A world timer or listener that throws fails the run, since the world is your test, not the system under test.
+- **Every incarnation's `setup` gets it** as `world`, the same value after every restart, typed from what `world` returns. Unhook what setup adds to it in **`onEnd(listener)`**, called once as the incarnation is killed or exits, so the world never calls a dead process. A listener on the world runs on simulation time, even while the node is paused, so wrap what should run as the node would in `ctx.scheduler.runSoon`.
+- **Faults on the world.** Declare an own kind with `world: true` in place of `nodes`. In a plan it's `{ at, world: 'radioFade', ms, data }`, and `ctx.faults.active()` and `ctx.faults.on(...)` in the world hear it.
+- **A client can host.** A client hosts the entity types its setup registers with `host: true`. No kill, pause, leave or drift lands on a client, while partitions and resets cut it off, so the member that fronts the world, such as a railway's lineside, is a client that hosts its types and runs no workload: `if (client !== 'crowd') return` in `workload`. Each `start` entry records the types it `hosts`, and `recovers` places each shard among the nodes that host its type.
 
 ### What Rehearsal doesn't simulate
 

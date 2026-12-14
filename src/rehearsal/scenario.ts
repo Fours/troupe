@@ -3,9 +3,10 @@
 // check. A run is a seed and a plan (decision 0034): the seed draws a plan unless one is given,
 // and every stream the run draws from, so a run is a pure function of the two.
 //
-// A run builds one simulated world: a simulation clock, a clock per node incarnation, the
-// simulated network and database, and the run loop (0033). It carries out the plan, drives the
-// workload on simulation time, records the history, and checks the invariants against it.
+// A run builds one simulation: a simulation clock, a clock per node incarnation, the simulated
+// network and database, and the run loop (0033). It builds the scenario's world, if it has one,
+// before any node (0057), carries out the plan, drives the workload on simulation time, records
+// the history, and checks the invariants against it.
 //
 // A node's process ends when a fault kills it, or when it has left the cluster, gracefully or
 // because it was downed, as a real process exits then. A process manager starts it again, as a
@@ -18,7 +19,7 @@ import { joinCluster, type Cluster } from '../cluster/membership.js';
 import type { ShardStore } from '../cluster/shard-store.js';
 import type { Transport } from '../cluster/transport.js';
 import { checkLeases, type EntityType, type LeaseOptions } from '../cluster/sharding.js';
-import { plant, type Plant } from '../internal.js';
+import { inspectSystem, plant, type Plant } from '../internal.js';
 import { jsonCopy, type JsonValue } from '../json.js';
 import { safeLogger, silentLogger, type Logger } from '../logger.js';
 import type { Persistence } from '../persistence/types.js';
@@ -28,7 +29,14 @@ import type { Scheduler } from '../scheduler.js';
 import type { ActorRef, ActorSystem, SystemEvent } from '../types.js';
 import { NodeClock, throughClock } from './clock.js';
 import { simulatedDatabase, type DatabaseClient, type SimulatedDatabase } from './database.js';
-import { entityOf, toJson, type EventEntry, type History, type HistoryEntry } from './history.js';
+import {
+  entityOf,
+  toJson,
+  type EventEntry,
+  type History,
+  type HistoryEntry,
+  type StartEntry,
+} from './history.js';
 import { checkInvariants, type Invariant, type Violation } from './invariants.js';
 import { RunLoop } from './loop.js';
 import { simulatedNetwork, type NetworkMode, type SimulatedNetwork } from './network.js';
@@ -57,6 +65,7 @@ import {
   type PlanWorld,
   type ReorderFault,
   type ResetFault,
+  type WorldFault,
 } from './plan.js';
 import { grantsHeldLeases } from './plants.js';
 import { checkRange, draw, type Range } from './ranges.js';
@@ -98,14 +107,86 @@ export interface WorkloadContext {
   ) => void;
 }
 
-/** What a scenario's `setup` gets, on every incarnation of every node. */
-export interface SetupContext {
+/**
+ * What a scenario's `world` gets, once per run, before any node starts (decision 0057).
+ */
+export interface WorldContext {
+  /**
+   * Simulation time, as a `Scheduler`: `now()`, `runSoon` and `setTimer`. It never drifts or
+   * pauses, and no fault stops it, so what the world runs on it steps on through every fault to
+   * the nodes. Its timers stop with the run, at its end.
+   */
+  readonly scheduler: Scheduler;
+  /**
+   * The world's own stream, drawn from the run's seed. Draw only from this, or from `chance.next`
+   * handed on, so the world repeats from the seed. No other stream's draws ever shift it.
+   */
+  readonly chance: Chance;
+  /**
+   * Adds an entry of the scenario's own to the history, a `worldNote`, at this moment of
+   * simulation time, tied to no node, for its invariants to read.
+   * @param name What it records, such as `signalAspect`. A non-empty string.
+   * @param data What it says, a JSON value, copied as it's passed in.
+   * @throws TypeError for a name that isn't a non-empty string, or data that isn't JSON.
+   */
+  readonly note: (name: string, data?: JsonValue) => void;
+  /** The scenario's own faults that land on the world, declared with `world: true`. */
+  readonly faults: WorldFaults;
+}
+
+/** The world's view of the scenario's own faults that land on it (decision 0057). */
+export interface WorldFaults {
+  /** The scenario's own faults under way on the world now, in plan order. */
+  readonly active: () => readonly WorldFault[];
+  /**
+   * Calls `listener` as each of the scenario's own faults on the world begins or ends, on
+   * simulation time, just after the fault does. A listener that throws fails the run, as a timer
+   * on the world's scheduler that throws does: the world is the scenario's own code, not the
+   * system under test.
+   * @returns A function that stops calling it.
+   * @throws TypeError for a listener that isn't a function.
+   */
+  readonly on: (listener: (fault: WorldFault, phase: 'begin' | 'end') => void) => () => void;
+}
+
+/**
+ * What a scenario's `setup` gets, on every incarnation of every node. `W` is what the scenario's
+ * `world` returns, `undefined` without one.
+ */
+export interface SetupContext<W = undefined> {
   /** The node's name, which is its address. */
   readonly node: string;
   /** Which incarnation of the node this is, from 0. */
   readonly inc: number;
-  /** Whether the node is a client: it routes and runs the workload, and hosts nothing. */
+  /**
+   * Whether the node is one of the scenario's clients: it runs the workload, it's no seed, and no
+   * kill, pause, leave or drift lands on it. It hosts the entity types its setup registers with
+   * `host: true`, as any node does, and `recovers` places each shard among the nodes that host
+   * its type (decision 0057). Give `sharding.init` `host: !client` for a client that only routes.
+   */
   readonly client: boolean;
+  /**
+   * The scenario's world, what its `world` returned: the same value on every incarnation of
+   * every node, which outlives them all (decision 0057). Code on the node reaches it as a process
+   * would reach the world outside it. Unhook what setup adds to it in {@link SetupContext.onEnd}.
+   * `undefined` without a world.
+   *
+   * A listener setup adds to the world runs wherever the world calls it, on simulation time, even
+   * while this node is paused. Wrap what should run as the node would, held while it's paused and
+   * never once it has ended, in this context's `scheduler.runSoon`.
+   */
+  readonly world: W;
+  /**
+   * Calls `listener` once this incarnation has ended: killed, or exited after it left the
+   * cluster or was downed (decision 0057). Unhook there what setup added to the world, such as a
+   * listener on its clock, so a dead process never acts on it. Called at once if the incarnation
+   * has ended already, and never for one still running when the run ends, since nothing runs
+   * after that. A listener that throws is logged at `error` on the incarnation's logger, and the
+   * others are still called.
+   * @returns A function that stops it being called.
+   * @throws TypeError for a listener that isn't a function.
+   */
+  readonly onEnd: (listener: () => void) => () => void;
   /** The incarnation's actor system, on its own clock. */
   readonly system: ActorSystem;
   /**
@@ -167,13 +248,20 @@ export interface ScenarioCluster {
   leases?: LeaseOptions;
 }
 
-/** Options for {@link scenario}. */
-export interface ScenarioOptions {
+/**
+ * Options for {@link scenario}. `W` is what `world` returns, which every `setup` gets: inferred
+ * from `world`, and `undefined` without one.
+ */
+export interface ScenarioOptions<W = undefined> {
   /** The nodes that host shards and start at once. The first is the first seed. */
   nodes: readonly string[];
   /** Nodes that host shards but start only when a plan joins them. Default none. */
   spares?: readonly string[];
-  /** Nodes that route and run the workload, and host nothing. Default none. */
+  /**
+   * Nodes that run the workload. No kill, pause, leave or drift lands on them, and they're no
+   * seeds, but partitions, resets and faults of the scenario's own can cut them off. They host
+   * what their setup hosts (decision 0057). Default none.
+   */
   clients?: readonly string[];
   /** How long a run lasts, in ms of simulation time. */
   durationMs: number;
@@ -184,8 +272,51 @@ export interface ScenarioOptions {
   quietMs?: number;
   /** The cluster each node joins. */
   cluster?: ScenarioCluster;
+  /**
+   * Builds the scenario's world, once per run, before any node starts: what the system under test
+   * acts on and must outlive every fault, such as a railway's trains and signals (decision 0057).
+   * It runs on simulation time, from a stream of its own, and no fault but the scenario's own
+   * that land on it reaches it. Every incarnation's setup gets what it returns as `world`.
+   * Default none.
+   * @example
+   * ```ts
+   * import { scenario } from '@kylewillett/troupe/rehearsal';
+   *
+   * const lamp = scenario({
+   *   nodes: ['node-1', 'node-2'],
+   *   durationMs: 30_000,
+   *   faults: { nodes: true, own: { bulbOut: { world: true } } },
+   *   // A lamp that blinks every second on simulation time, whatever happens to the nodes, and
+   *   // stays dark while a bulbOut fault is under way.
+   *   world: ({ scheduler, note, faults }) => {
+   *     const watchers = new Set<(lit: boolean) => void>();
+   *     let lit = false;
+   *     const blink = (): void => {
+   *       lit = !lit && faults.active().length === 0;
+   *       note('lamp', { lit });
+   *       for (const watch of watchers) watch(lit);
+   *       scheduler.setTimer(blink, 1_000);
+   *     };
+   *     scheduler.setTimer(blink, 1_000);
+   *     return { watchers };
+   *   },
+   *   setup: ({ world, scheduler, onEnd, note }) => {
+   *     // Heard on the node's own clock: held while it's paused, and never once it has ended.
+   *     const watch = (lit: boolean): void => {
+   *       scheduler.runSoon(() => {
+   *         note('sawLamp', { lit });
+   *       });
+   *     };
+   *     world.watchers.add(watch);
+   *     onEnd(() => world.watchers.delete(watch));
+   *     return undefined;
+   *   },
+   * });
+   * ```
+   */
+  world?: (ctx: WorldContext) => W;
   /** Registers the entity types on each node incarnation, and returns them. */
-  setup: (ctx: SetupContext) => SetupResult;
+  setup: (ctx: SetupContext<W>) => SetupResult;
   /** Run by each client every `everyMs`, to start its operations. Default none. */
   workload?: (ctx: WorkloadContext) => void;
   /** The range each client's time between workload runs is drawn from, in ms. Default `[50, 250]`. */
@@ -303,6 +434,7 @@ const OPTIONS = new Set([
   'durationMs',
   'quietMs',
   'cluster',
+  'world',
   'setup',
   'workload',
   'everyMs',
@@ -335,7 +467,8 @@ interface Checked {
   readonly cluster: Omit<ScenarioCluster, 'leases' | 'name'>;
   readonly clusterName: string;
   readonly leases: Required<LeaseOptions>;
-  readonly setup: (ctx: SetupContext) => SetupResult;
+  readonly world: ((ctx: WorldContext) => unknown) | undefined;
+  readonly setup: (ctx: SetupContext<unknown>) => SetupResult;
   readonly workload: ((ctx: WorkloadContext) => void) | undefined;
   readonly every: Range;
   readonly driftPpm: number;
@@ -346,15 +479,16 @@ interface Checked {
   readonly invariants: readonly Invariant[];
   readonly stallAfterMs: number | undefined;
   readonly version: string | undefined;
-  readonly world: PlanWorld;
+  readonly planWorld: PlanWorld;
 }
 
 /**
- * Makes a scenario: nodes, a setup, a workload, faults and invariants, checked here.
+ * Makes a scenario: nodes, a world if it has one, a setup, a workload, faults and invariants,
+ * checked here.
  * @throws TypeError for options that can't be used, unknown ones included, and for an invariant
  * that can't be checked in the scenario's network mode.
  */
-export function scenario(opts: ScenarioOptions): Scenario {
+export function scenario<W = undefined>(opts: ScenarioOptions<W>): Scenario {
   return scenarioWith(opts, {});
 }
 
@@ -379,19 +513,22 @@ export function scenarioInfo(s: Scenario): ScenarioInfo {
 }
 
 /** {@link scenario}, with what only tests set. */
-export function scenarioWith(opts: ScenarioOptions, internals: ScenarioInternals): Scenario {
+export function scenarioWith<W = undefined>(
+  opts: ScenarioOptions<W>,
+  internals: ScenarioInternals,
+): Scenario {
   const checked = checkOptions(opts);
   const made: Scenario = {
     mode: checked.faults.mode,
     ...(checked.version === undefined ? {} : { version: checked.version }),
     plan: (seed) => {
       checkSeed(seed);
-      return drawPlan(stream(seed, 'plan'), checked.world, checked.faults);
+      return drawPlan(stream(seed, 'plan'), checked.planWorld, checked.faults);
     },
     run: async (ropts) => {
       const { seed, plan, untilMs } = runOptions(ropts, checked, internals);
-      const world = new World(checked, internals, seed, plan, untilMs);
-      const history = await world.run();
+      const sim = new Simulation(checked, internals, seed, plan, untilMs);
+      const history = await sim.run();
       const { violations, expected } = checkInvariants(checked.invariants, history);
       const first = violations[0];
       const replay = encodeReplay({
@@ -462,8 +599,8 @@ function runOptions(
   }
   const plan =
     opts.plan === undefined
-      ? drawPlan(stream(seed, 'plan'), checked.world, checked.faults)
-      : checkPlan(opts.plan, checked.world);
+      ? drawPlan(stream(seed, 'plan'), checked.planWorld, checked.faults)
+      : checkPlan(opts.plan, checked.planWorld);
   return { seed, plan, untilMs };
 }
 
@@ -486,14 +623,19 @@ function checkNames(value: unknown, what: string, min: number): readonly string[
 
 // Each group of options is checked in the order the options are listed, so options with two
 // mistakes always name the same one first.
-function checkOptions(opts: ScenarioOptions): Checked {
+function checkOptions<W>(opts: ScenarioOptions<W>): Checked {
   checkKeys(opts, OPTIONS, 'scenario');
   const { nodes, spares, clients } = checkNodes(opts);
   const { durationMs, quietMs } = checkDuration(opts);
   const { clusterName, timings, leases } = checkCluster(opts.cluster ?? {});
   checkFunctions(opts);
   const load = checkLoad(opts);
-  const faults = checkFaults(opts.faults, { hosts: [...nodes, ...spares], spares, clients });
+  const faults = checkFaults(opts.faults, {
+    hosts: [...nodes, ...spares],
+    spares,
+    clients,
+    world: opts.world !== undefined,
+  });
   const invariants = checkInvariantList(opts.invariants ?? [], faults.mode);
   if (opts.stallAfterMs !== undefined) checkInt(opts.stallAfterMs, 'scenario: stallAfterMs');
   if (opts.version !== undefined && (typeof opts.version !== 'string' || opts.version === '')) {
@@ -511,26 +653,31 @@ function checkOptions(opts: ScenarioOptions): Checked {
     cluster: timings,
     clusterName,
     leases,
-    setup: opts.setup,
+    world: opts.world,
+    // Setup gets the world `world` returned, which is a W.
+    setup: opts.setup as (ctx: SetupContext<unknown>) => SetupResult,
     workload: opts.workload,
     ...load,
     faults,
     invariants,
     stallAfterMs: opts.stallAfterMs,
     version: opts.version,
-    world: {
+    planWorld: {
       hosts: [...nodes, ...spares],
       spares,
       clients,
       mode: faults.mode,
       quietFrom,
       maxJumpMs: Math.max(1, leases.marginMs),
-      own: new Map([...faults.own].map(([name, kind]) => [name, kind.nodes])),
+      own: new Map(
+        [...faults.own].filter(([, kind]) => !kind.world).map(([name, kind]) => [name, kind.nodes]),
+      ),
+      worldKinds: new Set([...faults.own].filter(([, kind]) => kind.world).map(([name]) => name)),
     },
   };
 }
 
-function checkNodes(opts: ScenarioOptions): Pick<Checked, 'nodes' | 'spares' | 'clients'> {
+function checkNodes<W>(opts: ScenarioOptions<W>): Pick<Checked, 'nodes' | 'spares' | 'clients'> {
   const nodes = checkNames(opts.nodes, 'nodes', 1);
   const spares = checkNames(opts.spares, 'spares', 0);
   const clients = checkNames(opts.clients, 'clients', 0);
@@ -540,7 +687,7 @@ function checkNodes(opts: ScenarioOptions): Pick<Checked, 'nodes' | 'spares' | '
   return { nodes, spares, clients };
 }
 
-function checkDuration(opts: ScenarioOptions): { durationMs: number; quietMs: number } {
+function checkDuration<W>(opts: ScenarioOptions<W>): { durationMs: number; quietMs: number } {
   checkInt(opts.durationMs, 'scenario: durationMs');
   const { durationMs } = opts;
   const quietMs = opts.quietMs ?? Math.min(20_000, Math.floor(durationMs / 3));
@@ -561,7 +708,11 @@ function checkCluster(cluster: ScenarioCluster): {
   return { clusterName, timings, leases: checkLeases(leases) };
 }
 
-function checkFunctions(opts: ScenarioOptions): void {
+function checkFunctions<W>(opts: ScenarioOptions<W>): void {
+  const world: unknown = opts.world;
+  if (world !== undefined && typeof world !== 'function') {
+    throw new TypeError(`scenario: world must be a function, got ${describe(world)}`);
+  }
   if (typeof opts.setup !== 'function') {
     throw new TypeError(`scenario: setup must be a function, got ${describe(opts.setup)}`);
   }
@@ -573,8 +724,8 @@ function checkFunctions(opts: ScenarioOptions): void {
 
 // How often the workload starts operations, the nodes' clocks, restarts, and the latencies of the
 // network and the database.
-function checkLoad(
-  opts: ScenarioOptions,
+function checkLoad<W>(
+  opts: ScenarioOptions<W>,
 ): Pick<Checked, 'every' | 'driftPpm' | 'restartAfterMs' | 'network' | 'database'> {
   const every = checkRange(opts.everyMs ?? [50, 250], 'scenario: everyMs');
   if (every[0] < 1) throw new TypeError('scenario: everyMs must start at 1 ms or more');
@@ -630,6 +781,8 @@ interface Incarnation {
   readonly logger: Logger;
   /** Who hears the scenario's own faults on this incarnation's node. */
   readonly listeners: Set<(fault: OwnFault, phase: 'begin' | 'end') => void>;
+  /** Who's told once it has ended (decision 0057). */
+  readonly endListeners: Set<() => void>;
   ended: boolean;
 }
 
@@ -643,8 +796,8 @@ interface Slot {
   cancelRestart: (() => void) | undefined;
 }
 
-/** One run's world: everything it simulates, and the history it records. */
-class World {
+/** One run: everything it simulates, the scenario's world among it, and the history it records. */
+class Simulation {
   readonly #o: Checked;
   readonly #internals: ScenarioInternals;
   readonly #seed: number;
@@ -658,6 +811,11 @@ class World {
   readonly #history: HistoryEntry[] = [];
   // The scenario's own faults under way, by their place in the plan.
   readonly #own = new Map<number, OwnFault>();
+  // Those under way on the scenario's world, and who on it hears them (decision 0057).
+  readonly #worldFaults = new Map<number, WorldFault>();
+  readonly #worldListeners = new Set<(fault: WorldFault, phase: 'begin' | 'end') => void>();
+  // What the scenario's `world` returned, which every setup gets.
+  #world: unknown = undefined;
   #ops = 0;
 
   constructor(
@@ -711,6 +869,7 @@ class World {
       plan: this.#plan,
       ...(this.#untilMs < o.durationMs ? { untilMs: this.#untilMs } : {}),
     });
+    if (o.world !== undefined) this.#world = o.world(this.#worldContext());
     for (const name of [...o.nodes, ...o.clients]) this.#start(name);
     for (const [index, fault] of this.#plan.entries()) {
       this.#sim.setTimer(() => {
@@ -802,18 +961,21 @@ class World {
       types: new Map(),
       logger: safeLogger(logger),
       listeners: new Set(),
+      endListeners: new Set(),
       ended: false,
     };
     slot.current = incarnation;
     this.#loop.watch(handle, clock, name);
-    this.#history.push({
+    // What it hosts is known only once its setup has run, below.
+    const started: { -readonly [K in keyof StartEntry]: StartEntry[K] } = {
       kind: 'start',
       time: this.#sim.now(),
       node: name,
       inc,
       uid: cluster.self.uid,
       driftPpm,
-    });
+    };
+    this.#history.push(started);
     handle.system.events.subscribe(
       (event) => {
         this.#record(incarnation, event);
@@ -829,17 +991,81 @@ class World {
       inc,
       client: slot.client,
       system: handle.system,
-      scheduler: nodeScheduler(clock),
+      scheduler: frozenScheduler(clock),
       cluster,
       db: { persistence: () => client.persistence },
       faults: this.#nodeFaults(incarnation),
       note: (noteName, data) => {
         this.#note(incarnation, noteName, data);
       },
+      world: this.#world,
+      onEnd: (listener) => this.#onEnd(incarnation, listener),
     });
     const types: readonly EntityType<never>[] =
       result === undefined ? [] : Array.isArray(result) ? result : [result as EntityType<never>];
     for (const type of types) incarnation.types.set(type.type, type);
+    started.hosts = (inspectSystem(handle.system).cluster()?.entityTypes() ?? [])
+      .filter((t) => t.host)
+      .map((t) => t.type);
+  }
+
+  // What the scenario's world gets: simulation time, its own stream, notes and its own faults.
+  #worldContext(): WorldContext {
+    return {
+      scheduler: frozenScheduler(this.#sim),
+      chance: chanceOf(stream(this.#seed, 'world')),
+      note: (name, data) => {
+        const note = noteOf(name, data);
+        this.#history.push({ kind: 'worldNote', time: this.#sim.now(), ...note });
+      },
+      faults: {
+        active: () => [...this.#worldFaults].sort(([a], [b]) => a - b).map(([, f]) => f),
+        on: (listener) => {
+          if (typeof listener !== 'function') {
+            throw new TypeError(
+              `world faults.on: listener must be a function, got ${describe(listener)}`,
+            );
+          }
+          // Wrapped, so the same function added twice is called twice and removed once each.
+          const own = (fault: WorldFault, phase: 'begin' | 'end'): void => {
+            listener(fault, phase);
+          };
+          this.#worldListeners.add(own);
+          return () => {
+            this.#worldListeners.delete(own);
+          };
+        },
+      },
+    };
+  }
+
+  #onEnd(incarnation: Incarnation, listener: () => void): () => void {
+    if (typeof listener !== 'function') {
+      throw new TypeError(`onEnd: listener must be a function, got ${describe(listener)}`);
+    }
+    if (incarnation.ended) {
+      this.#callEndListener(incarnation, listener);
+      return () => undefined;
+    }
+    const own = (): void => {
+      listener();
+    };
+    incarnation.endListeners.add(own);
+    return () => {
+      incarnation.endListeners.delete(own);
+    };
+  }
+
+  #callEndListener(incarnation: Incarnation, listener: () => void): void {
+    try {
+      listener();
+    } catch (error) {
+      incarnation.logger.error('an onEnd listener threw', {
+        node: incarnation.node,
+        inc: incarnation.inc,
+        error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      });
+    }
   }
 
   #nodeFaults(incarnation: Incarnation): NodeFaults {
@@ -862,21 +1088,14 @@ class World {
   }
 
   #note(incarnation: Incarnation, name: unknown, data: unknown): void {
-    checkId(name, 'note: name');
-    let copy: JsonValue | undefined;
-    if (data !== undefined) {
-      const copied = jsonCopy(data, {});
-      if (!copied.ok) throw new TypeError(`note: data must be a JSON value: ${copied.problem}`);
-      copy = copied.value;
-    }
+    const note = noteOf(name, data);
     if (incarnation.ended) return;
     this.#history.push({
       kind: 'note',
       time: this.#sim.now(),
       node: incarnation.node,
       inc: incarnation.inc,
-      name: name as string,
-      ...(copy === undefined ? {} : { data: copy }),
+      ...note,
     });
   }
 
@@ -888,6 +1107,25 @@ class World {
       this.#own.delete(index);
       this.#tell(fault, 'end');
     };
+  }
+
+  // One of the scenario's own faults on its world: under way until it ends, and told to the
+  // world's listeners on simulation time, which nothing pauses (decision 0057).
+  #applyWorld(index: number, fault: WorldFault): () => void {
+    this.#worldFaults.set(index, fault);
+    this.#tellWorld(fault, 'begin');
+    return () => {
+      this.#worldFaults.delete(index);
+      this.#tellWorld(fault, 'end');
+    };
+  }
+
+  #tellWorld(fault: WorldFault, phase: 'begin' | 'end'): void {
+    for (const listener of this.#worldListeners) {
+      this.#sim.runSoon(() => {
+        if (this.#worldListeners.has(listener)) listener(fault, phase);
+      });
+    }
   }
 
   // Tells the running incarnation of the fault's node, on its own clock.
@@ -949,6 +1187,9 @@ class World {
       inc: incarnation.inc,
       why,
     });
+    const listeners = [...incarnation.endListeners];
+    incarnation.endListeners.clear();
+    for (const listener of listeners) this.#callEndListener(incarnation, listener);
   }
 
   // A process that exits on its own is started again after restartAfterMs.
@@ -973,7 +1214,12 @@ class World {
       this.#leave(fault, index);
       return;
     }
-    const end = 'own' in fault ? this.#applyOwn(index, fault) : this.#apply(fault);
+    const end =
+      'own' in fault
+        ? this.#applyOwn(index, fault)
+        : 'world' in fault
+          ? this.#applyWorld(index, fault)
+          : this.#apply(fault);
     this.#sim.setTimer(
       () => {
         end?.();
@@ -984,7 +1230,7 @@ class World {
   }
 
   // Carries a fault out, and returns what ends it. Leaves have their own path.
-  #apply(fault: Exclude<Fault, LeaveFault | OwnFault>): (() => void) | undefined {
+  #apply(fault: Exclude<Fault, LeaveFault | OwnFault | WorldFault>): (() => void) | undefined {
     if ('kill' in fault || 'pause' in fault || 'join' in fault || 'drift' in fault) {
       return this.#applyToNode(fault);
     }
@@ -1195,11 +1441,20 @@ function isTimeout(error: unknown): boolean {
   return error instanceof Error && error.name === 'AskTimeoutError';
 }
 
+/** A note's name and data, checked, with the data copied (decisions 0049 and 0057). */
+function noteOf(name: unknown, data: unknown): { name: string; data?: JsonValue } {
+  checkId(name, 'note: name');
+  if (data === undefined) return { name: name as string };
+  const copied = jsonCopy(data, {});
+  if (!copied.ok) throw new TypeError(`note: data must be a JSON value: ${copied.problem}`);
+  return { name: name as string, data: copied.value };
+}
+
 /**
- * The incarnation's clock as setup sees it: reading time and setting timers, never pausing it or
+ * A clock as setup or the world sees it: reading time and setting timers, never pausing it or
  * changing its rate, which only the plan does (decision 0050).
  */
-function nodeScheduler(clock: NodeClock): Scheduler {
+function frozenScheduler(clock: Scheduler): Scheduler {
   return Object.freeze({
     now: () => clock.now(),
     runSoon: (task: () => void) => {

@@ -607,10 +607,14 @@ export function WriteUp({ data }: { data: WriteupData }) {
               notes of its own in the history tell its invariants what happened outside the journal{' '}
               <Record id="0049" />. Its code on a node runs on the node’s own clock, and its
               invariants can say which endings are a stated limit rather than a bug, counted apart{' '}
-              <Record id="0050" />. Getting there tightened a few public pieces on the way: the JSON
-              check that events use is now yours to call <Record id="0037" />, a piped ask with a
-              signal ends on the scheduler <Record id="0038" />, and a failure can ask for a longer
-              backoff <Record id="0041" />.
+              <Record id="0050" />. A scenario can also build a world beside the nodes, such as a
+              railway’s trains and signals, which runs on the simulation’s own time, outlives every
+              fault to them, hears faults of its own and notes what happens on it, while a client
+              that fronts it can host the types the world is reached through <Record id="0057" />.
+              Getting there tightened a few public pieces on the way: the JSON check that events use
+              is now yours to call <Record id="0037" />, a piped ask with a signal ends on the
+              scheduler <Record id="0038" />, and a failure can ask for a longer backoff{' '}
+              <Record id="0041" />.
             </p>
             <h3>Bugs put back on purpose</h3>
             <p>
