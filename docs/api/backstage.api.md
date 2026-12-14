@@ -96,6 +96,14 @@ export interface ClusterInfo {
 }
 
 // @public
+export function coalesceFrames(opts?: CoalesceOptions): (frames: readonly Frame[]) => Frame[];
+
+// @public
+export interface CoalesceOptions {
+    messagesPerActor?: number;
+}
+
+// @public
 export function encode(value: unknown): WireValue;
 
 // @public
@@ -123,6 +131,15 @@ export type Frame = {
     readonly event: WireEvent;
 }
 /**
+* What {@link coalesceFrames} left out of a batch, sent at its end: per actor, how many message
+* events, and how its mailbox was left. Every message the stream still shows is whole: its
+* `delivered`, and the event that ends it once it comes (decision 0058).
+*/
+| {
+    readonly type: 'omitted';
+    readonly actors: readonly OmittedActor[];
+}
+/**
 * The node's view of its cluster has changed: a member, its reachability, or a shard owner it
 * knows of. Sent once the change has settled, never twice in a row with the same view.
 */
@@ -137,6 +154,17 @@ export interface MemberInfo {
     readonly reachable: boolean;
     readonly status: 'up' | 'leaving' | 'down';
     readonly uid: number;
+}
+
+// @public
+export interface OmittedActor {
+    readonly at: number;
+    readonly delivered: number;
+    readonly depth: number;
+    readonly lastId?: number;
+    readonly path: string;
+    readonly processed: number;
+    readonly stateChanged: boolean;
 }
 
 // @public

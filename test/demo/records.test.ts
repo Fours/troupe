@@ -56,7 +56,7 @@ describe("the write-up's record links", () => {
   // two versions, its stretch goal. 0052, a leaving region's farewell, and 0053, the handoff
   // message, are told with leaving, in the cluster section, and 0054, a cluster naming its
   // system, with sharding there. 0056, settle's cap, is told with piped work, in the ask section.
-  // 0058, a cheaper Backstage under a busy system, is still proposed, so it's in What's next.
+  // 0058, Backstage under a busy system, is told with Backstage, in the browser section.
   const ELSEWHERE: Readonly<Record<string, string>> = {
     '0045': 'browser',
     '0046': 'next',
@@ -67,7 +67,7 @@ describe("the write-up's record links", () => {
     '0053': 'cluster',
     '0054': 'cluster',
     '0056': 'ask',
-    '0058': 'next',
+    '0058': 'browser',
   };
   it('cite every record from 0033 on in the Rehearsal section', () => {
     const section = (id: string) => {

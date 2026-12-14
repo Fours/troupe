@@ -678,6 +678,24 @@ ui.unmount();
 
 The selection is the page's: picking an actor calls `onSelect`, and it's selected once you pass it back as `selected`, so your own views can select it too. `explain` adds your words to each panel's. React is inside this entry point, so your page needs none, whatever it's built with, and the package still has no dependencies. Nothing else in the package loads it ([0045](docs/decisions/0045-backstage-embeds-with-a-mount-function-and-react-inside.md)).
 
+### A busy system
+
+Backstage shows a busy system at the rate a person can read it ([0058](docs/decisions/0058-backstage-draws-a-busy-system-at-a-readable-rate.md)). The tree draws every animation frame, so you see messages move. The selected actor's details and timeline redraw at most four times a second while it changes, and its recent messages are each batch's last few, with a row for how many were left out between them. Totals stay exact.
+
+If your system runs somewhere else, such as a Web Worker, and you carry its frames to the page yourself, send them in batches through **`coalesceFrames()`**, one coalescer per connection. A busy actor's messages are then its last few of each batch and its deepest, whole, with an `omitted` frame counting the rest, which cuts what crosses by about ten times. A batch with no more than three messages for any actor goes through unchanged. `serveBackstage` already does this.
+
+```ts
+import { coalesceFrames, type Frame } from '@kylewillett/troupe/backstage';
+
+const coalesce = coalesceFrames(); // { messagesPerActor: 3 } by default
+let batch: Frame[] = [];
+source.connect((frame) => batch.push(frame));
+setInterval(() => {
+  if (batch.length > 0) postMessage(coalesce(batch));
+  batch = [];
+}, 16);
+```
+
 ## The box office example
 
 `npm run example` builds the package and runs [examples/box-office](examples/box-office) on real time, on a SQLite file at `.troupe/box-office.db`, which it deletes at the start of each run so the story repeats. A box office actor spawns one show per production, and each show is a persistent actor whose events are `held`, `confirmed` and `released`. Customers hold seats with `ask`, and holds expire on a timer unless they're confirmed.

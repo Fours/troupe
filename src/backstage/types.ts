@@ -4,6 +4,39 @@
 import type { SystemEvent } from '../types.js';
 import type { WireValue } from './encode.js';
 
+/** Options for {@link coalesceFrames}. */
+export interface CoalesceOptions {
+  /**
+   * How many of each actor's latest messages a batch keeps whole, beside its deepest. Default 3.
+   * A batch with no more than this many for every actor passes through as it is.
+   */
+  messagesPerActor?: number;
+}
+
+/** One actor's message events that a coalesced batch left out, as an `omitted` frame counts them. */
+export interface OmittedActor {
+  /** The actor's path. */
+  readonly path: string;
+  /** How many `delivered` events to it were left out. */
+  readonly delivered: number;
+  /**
+   * How many `processed` events of its were left out: the ends of messages whose `delivered` was
+   * left out, in this batch or an earlier one. A `deadLetter` is never left out.
+   */
+  readonly processed: number;
+  /** Its mailbox's size after the last message event to it in the batch, left out or not. */
+  readonly depth: number;
+  /** When that event happened, on the system's scheduler. */
+  readonly at: number;
+  /** Whether any `processed` left out said its handler returned a different state. */
+  readonly stateChanged: boolean;
+  /**
+   * The `id` of the last `delivered` to it that was left out, when one was. Ids rise, so the
+   * messages kept after the gap are those with a greater `id`.
+   */
+  readonly lastId?: number;
+}
+
 /** Options for {@link backstage}. */
 export interface BackstageOptions {
   /** How many lifecycle events to keep for a new connection's history. Default 500. */
@@ -148,6 +181,12 @@ export type Frame =
       readonly cluster: ClusterInfo | null;
     }
   | { readonly type: 'event'; readonly event: WireEvent }
+  /**
+   * What {@link coalesceFrames} left out of a batch, sent at its end: per actor, how many message
+   * events, and how its mailbox was left. Every message the stream still shows is whole: its
+   * `delivered`, and the event that ends it once it comes (decision 0058).
+   */
+  | { readonly type: 'omitted'; readonly actors: readonly OmittedActor[] }
   /**
    * The node's view of its cluster has changed: a member, its reachability, or a shard owner it
    * knows of. Sent once the change has settled, never twice in a row with the same view.

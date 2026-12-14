@@ -105,8 +105,9 @@ src/
                     backstage/ is /backstage/server, serveBackstage() on node:http (0023), and
                     cluster/ is /cluster/tcp, tcpTransport() on node:net and node:crypto (0027)
   backstage/        the /backstage entry point (any runtime): backstage() the in-process source,
-                    the protocol types, encode() the wire encoding, and the read-only requests
-                    (0021). Protocol version 2: on a cluster node, hello.cluster and a `cluster`
+                    the protocol types, encode() the wire encoding, the read-only requests
+                    (0021), and coalesceFrames(), which thins a batch of frames to each actor's
+                    last few messages and an `omitted` count of the rest (0058). Protocol version 2: on a cluster node, hello.cluster and a `cluster`
                     frame whenever the node's view changes, read through internal.ts's cluster
                     view, so /backstage still loads nothing from /cluster
   testkit/          the /testkit entry point: ManualScheduler, seededRandom, createTestKit, TestProbe
@@ -205,7 +206,7 @@ test/               mirrors src/; helpers/ holds deferred() and test actors (tre
                     versions.test.ts a cluster on 1.0.0 from npm (the dev dependency troupe-1.0.0)
                     beside the current build, upgraded and rolled back a node at a time (0051):
                     versions.ts builds the old node's folder outside the repo
-                    backstage-ui/ tests the Backstage UI's store and diff, with no browser
+                    backstage-ui/ tests the Backstage UI's store, diff and pacer, with no browser
                     audition/ runs each Audition check on its reference and broken solutions, and
                     scripts/audition.test.ts shows a run's folder holds the package alone
 backstage/          the Backstage UI (React, plain CSS), with its own tsconfig for the browser.
@@ -215,7 +216,9 @@ backstage/          the Backstage UI (React, plain CSS), with its own tsconfig f
                     file with React inside, and src/ui-api.ts, its API with no React type, as its
                     index.d.ts (0045). src/store/ turns frames into a view model with no React
                     and no clock of its own; src/ui/ draws it against a BackstageClient: the
-                    demo's in-process ones, or src/http-client.ts. A cluster node gets a Cluster
+                    demo's in-process ones, or src/http-client.ts. hooks.ts coalesces what arrives
+                    between animation frames, and pace.ts redraws the selected actor's panels at
+                    most four times a second (0058). A cluster node gets a Cluster
                     panel, and the sharding tree above /user
 demo/               the demo site (Vite, React, plain CSS), with its own tsconfig for the browser
   src/Backstage.tsx Backstage on the live pages, through /backstage/ui by name, as a page would (0045)
@@ -245,6 +248,7 @@ demo/               the demo site (Vite, React, plain CSS), with its own tsconfi
 e2e/                Playwright tests of the built demo, run by test:e2e, with its own tsconfig for
                     the DOM. cluster.spec.ts is festival night's, rehearsal.spec.ts Rehearsal's,
                     embed.spec.ts the built /backstage/ui on a plain page with dist/ alone,
+                    busy.ts a busy system in a worker beside it, which frames.spec.ts times,
                     and each *-phone.spec.ts runs at 375 px. frames.spec.ts runs in its own
                     project, after the others, and server.spec.ts in its own, against
                     examples/backstage on port 7071

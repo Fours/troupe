@@ -5,10 +5,12 @@
 
 import type { BackstageClient } from '@kylewillett/troupe/backstage';
 import { useState, type ReactNode } from 'react';
+import type { ActorView } from '../store/store.ts';
 import type { Panel } from '../ui-api.ts';
 import { Cluster } from './Cluster.tsx';
 import { Details } from './Details.tsx';
-import { useBackstage } from './hooks.ts';
+import { useActorState, useBackstage, usePaced } from './hooks.ts';
+import { PANEL_MS } from './pace.ts';
 import { Timeline } from './Timeline.tsx';
 import { Tree } from './Tree.tsx';
 
@@ -18,6 +20,19 @@ const PANELS: readonly { readonly id: Panel; readonly label: string }[] = [
   { id: 'details', label: 'Details' },
   { id: 'timeline', label: 'Timeline' },
 ];
+
+/** What the selected actor's panels draw, paced. */
+interface Selected {
+  readonly actor: ActorView | undefined;
+  readonly now: number;
+}
+
+// A new selection, or a new phase, shows at once. Anything else waits its turn (decision 0058).
+const SELECTED = {
+  intervalMs: PANEL_MS,
+  key: ({ actor }: Selected) => `${actor?.path ?? ''}\u0000${actor?.phase ?? ''}`,
+  same: (a: Selected, b: Selected) => a.actor === b.actor && a.now === b.now,
+};
 
 export interface BackstageProps {
   readonly client: BackstageClient;
@@ -32,7 +47,19 @@ export interface BackstageProps {
 export function Backstage({ client, selected, onSelect, explain = {} }: BackstageProps) {
   const view = useBackstage(client);
   const [tab, setTab] = useState<Panel>('tree');
-  const actor = view.actors.find((a) => a.path === selected);
+  // The tree draws every animation frame, so messages are seen to move. The selected actor's
+  // panels, whose tables nobody can read at 60 a second, redraw at most four times a second.
+  const paced = usePaced(
+    { actor: view.actors.find((a) => a.path === selected), now: view.now },
+    SELECTED,
+  );
+  const { actor } = paced;
+  // One request for both panels.
+  const state = useActorState(
+    client,
+    actor?.phase === 'stopped' ? undefined : actor?.path,
+    actor?.stateVersion ?? 0,
+  );
   const { cluster } = view;
   const panels = cluster === null ? PANELS.filter((p) => p.id !== 'cluster') : PANELS;
 
@@ -130,10 +157,12 @@ export function Backstage({ client, selected, onSelect, explain = {} }: Backstag
           <p>
             The state is read with a <code>state</code> request each time a message changes it.
             Waited is the time from going into the mailbox to being taken, and took is the handler's
-            time, both in the system's own time. Backstage only watches: nothing here can change an
-            actor (decision 0021).
+            time, both in the system's own time. While the actor is busy, this panel redraws four
+            times a second, and its messages are the last few of each batch, with a row for those
+            left out between them (decision 0058). Backstage only watches: nothing here can change
+            an actor (decision 0021).
           </p>,
-          <Details client={client} actor={actor} now={view.now} />,
+          <Details actor={actor} now={paced.now} state={state} />,
         )}
 
         {panel(
@@ -145,7 +174,12 @@ export function Backstage({ client, selected, onSelect, explain = {} }: Backstag
             <code>stateAt</code>, which folds the journal's events up to that point as recovery
             does, without touching the live actor. History doesn't change, so both are cached.
           </p>,
-          <Timeline key={actor?.persistenceId ?? 'none'} client={client} actor={actor} />,
+          <Timeline
+            key={actor?.persistenceId ?? 'none'}
+            client={client}
+            actor={actor}
+            state={state}
+          />,
         )}
       </div>
     </div>

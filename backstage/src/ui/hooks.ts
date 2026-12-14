@@ -1,20 +1,32 @@
 // The UI's hold on a client: the store, published once per animation frame, and the requests the
-// panels make. Requests are coalesced, so however fast an actor's state changes there is at most
-// one request in flight for it, and the journal's history is cached, since it never changes.
+// panels make. Frames are coalesced between animation frames before the store applies them
+// (decision 0058). Requests are coalesced too, so however fast an actor's state changes there is
+// at most one request in flight for it, and the journal's history is cached, since it never
+// changes.
 
-import type {
-  BackstageClient,
-  BackstageRequest,
-  BackstageResponse,
-  TimelineEvent,
-  WireValue,
+import {
+  coalesceFrames,
+  type BackstageClient,
+  type BackstageRequest,
+  type BackstageResponse,
+  type Frame,
+  type TimelineEvent,
+  type WireValue,
 } from '@kylewillett/troupe/backstage';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createStore, type ViewModel } from '../store/store.ts';
+import { createPacer, realClock, type PacerOptions } from './pace.ts';
+
+/**
+ * How many frames wait for the next animation frame at most. A hidden tab draws no animation
+ * frames, so past this many they're coalesced and applied without one.
+ */
+export const WAITING_FRAMES = 5_000;
 
 /**
  * Connects to `client` and returns the store's view, redrawn at most once per animation frame,
- * however many frames arrive in between.
+ * however many frames arrive in between. What arrives between two animation frames is one batch
+ * for `coalesceFrames`, so a busy actor's messages are its last few and a count of the rest.
  */
 export function useBackstage(client: BackstageClient): ViewModel {
   const live = useMemo(() => {
@@ -22,20 +34,26 @@ export function useBackstage(client: BackstageClient): ViewModel {
     let published = store.view();
     return {
       subscribe: (notify: () => void) => {
-        let changed = false;
-        let frame = 0;
+        const coalesce = coalesceFrames();
+        let waiting: Frame[] = [];
+        let frame: number | undefined;
+        const drain = (): void => {
+          const batch = waiting;
+          waiting = [];
+          for (const f of coalesce(batch)) store.apply(f);
+        };
         const disconnect = client.connect((f) => {
-          store.apply(f);
-          if (changed) return;
-          changed = true;
-          frame = requestAnimationFrame(() => {
-            changed = false;
+          waiting.push(f);
+          if (waiting.length >= WAITING_FRAMES) drain();
+          frame ??= requestAnimationFrame(() => {
+            frame = undefined;
+            drain();
             published = store.view();
             notify();
           });
         });
         return () => {
-          cancelAnimationFrame(frame);
+          if (frame !== undefined) cancelAnimationFrame(frame);
           disconnect();
         };
       },
@@ -45,6 +63,31 @@ export function useBackstage(client: BackstageClient): ViewModel {
   return useSyncExternalStore(live.subscribe, live.snapshot);
 }
 
+/**
+ * `value`, passed on at most once every `opts.intervalMs` while it keeps changing, with the last
+ * change always shown. A value with a new key shows at once, in the same render.
+ */
+export function usePaced<T>(value: T, opts: Omit<PacerOptions<T>, 'show' | 'clock'>): T {
+  const [shown, setShown] = useState(value);
+  const { intervalMs, key, same } = opts;
+  const pacer = useMemo(
+    () => createPacer(value, { intervalMs, key, same, clock: realClock, show: setShown }),
+    // One pacer for the component's life, started from the first value: the options are
+    // constants, and later values are offered below.
+    [],
+  );
+  useEffect(() => {
+    pacer.offer(value);
+  }, [pacer, value]);
+  useEffect(
+    () => () => {
+      pacer.close();
+    },
+    [pacer],
+  );
+  return key(value) === key(shown) ? shown : value;
+}
+
 /** What a request hook holds: the answer once it's in, or why there isn't one. */
 export interface Answer<T> {
   readonly value?: T;
@@ -52,6 +95,9 @@ export interface Answer<T> {
   /** Whether a newer request is still on its way. */
   readonly loading: boolean;
 }
+
+/** An answer still on its way, the same object each time, so a memoized panel can skip a redraw. */
+const LOADING: Answer<never> = Object.freeze({ loading: true });
 
 const errorText = (res: Extract<BackstageResponse, { ok: false }>): string =>
   `${res.error.name}: ${res.error.message}`;
@@ -99,7 +145,7 @@ export function useActorState(
   }, [client, path, version, gate]);
 
   // An answer about another actor is no answer.
-  return answer.path === path ? answer : { loading: true };
+  return answer.path === path ? answer : LOADING;
 }
 
 /** A persistent actor's journal, as far as the UI has read it. */
@@ -191,7 +237,7 @@ export function useTimeline(
     };
   }, [client, path, persistenceId, lastSeq]);
 
-  return answer.id === persistenceId ? answer : { loading: true };
+  return answer.id === persistenceId ? answer : LOADING;
 }
 
 /** A persistent actor's state after event `seq`, and after the one before, for the highlight. */
@@ -238,5 +284,5 @@ export function useStateAt(
     };
   }, [client, path, persistenceId, seq, key]);
 
-  return answer.key === key ? answer : { loading: true };
+  return answer.key === key ? answer : LOADING;
 }

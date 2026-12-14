@@ -20,6 +20,7 @@
 - `@kylewillett/troupe/cluster`: `joinCluster`, `inMemoryNetwork`, `inMemoryShardStore`, and `EntityType`, what `cluster.sharding.init` returns. `/cluster/tcp` and `/cluster/postgres` for real nodes.
 - `@kylewillett/troupe/rehearsal`: `scenario`, `rehearse`, `replay`, `invariants`, and the types `Invariant` and `Violation`.
 - `@kylewillett/troupe/backstage/server`: `serveBackstage(system, { port })`, the inspector over HTTP.
+- `@kylewillett/troupe/backstage`: `backstage(system)`, the inspector's source, for `mountBackstage` from `/backstage/ui` in a page. Carrying its frames yourself, such as out of a Web Worker, send them in batches through `coalesceFrames()`, one per connection, so a busy system doesn't flood the page.
 
 Each entry point's `dist/<path>/index.d.ts` re-exports names from files beside it: the core's types are in `dist/types.d.ts` (`SystemEvent` too), `supervise` in `dist/supervision.d.ts`, the testkit in `dist/testkit/kit.d.ts`, `manual-scheduler.d.ts` and `probe.d.ts`, `persistentActor` in `dist/persistence/actor.d.ts`, sharding in `dist/cluster/sharding.d.ts` and `membership.d.ts`, and Rehearsal in `dist/rehearsal/scenario.d.ts`, `invariants.d.ts`, `rehearse.d.ts` and `history.d.ts`. Their TSDoc and this guide say what the code does: there's no need to read `dist/**/*.js`.
 

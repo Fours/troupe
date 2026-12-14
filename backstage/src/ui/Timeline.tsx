@@ -2,12 +2,12 @@
 // after it, read from the journal with `stateAt` rather than from the live actor, with what that
 // event changed highlighted. "Live" goes back to the actor's state now.
 
-import type { BackstageClient, TimelineEvent } from '@kylewillett/troupe/backstage';
-import { useMemo, useState } from 'react';
+import type { BackstageClient, TimelineEvent, WireValue } from '@kylewillett/troupe/backstage';
+import { memo, useMemo, useState } from 'react';
 import { diff } from '../store/diff.ts';
 import type { ActorView } from '../store/store.ts';
 import { formatTime, summarize } from './format.ts';
-import { useActorState, useStateAt, useTimeline } from './hooks.ts';
+import { useStateAt, useTimeline, type Answer } from './hooks.ts';
 import { Value } from './Value.tsx';
 
 /** How many events the list shows around the one picked. */
@@ -16,10 +16,15 @@ const WINDOW = 40;
 export interface TimelineProps {
   readonly client: BackstageClient;
   readonly actor: ActorView | undefined;
+  /** The actor's state now, which the details panel shows too, so it's asked for once. */
+  readonly state: Answer<WireValue>;
 }
 
-/** The timeline panel. Give it a `key` per actor, so a new actor starts at Live. */
-export function Timeline({ client, actor }: TimelineProps) {
+/**
+ * The timeline panel. Give it a `key` per actor, so a new actor starts at Live. Memoized: it
+ * redraws only when what it's given changes.
+ */
+export const Timeline = memo(function Timeline({ client, actor, state: live }: TimelineProps) {
   const persistenceId = actor?.persistenceId;
   const path = actor?.phase === 'stopped' ? undefined : actor?.path;
   const timeline = useTimeline(client, path, persistenceId, actor?.lastSeq ?? 0);
@@ -28,11 +33,6 @@ export function Timeline({ client, actor }: TimelineProps) {
   const last = events.length;
   const seq = picked === undefined ? undefined : Math.min(picked, last);
   const at = useStateAt(client, path, persistenceId, seq === 0 ? undefined : seq);
-  const live = useActorState(
-    client,
-    seq === undefined ? path : undefined,
-    actor?.stateVersion ?? 0,
-  );
   const changes = useMemo(
     () => (at.value === undefined ? undefined : diff(at.value.before, at.value.after)),
     [at.value],
@@ -150,7 +150,7 @@ export function Timeline({ client, actor }: TimelineProps) {
       </section>
     </div>
   );
-}
+});
 
 function eventType(event: TimelineEvent): string {
   const { event: value } = event;

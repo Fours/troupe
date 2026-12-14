@@ -382,6 +382,16 @@ export function WriteUp({ data }: { data: WriteupData }) {
               entry point, so the package still has no dependencies, and nothing else loads it{' '}
               <Record id="0045" />.
             </p>
+            <p>
+              A busy system sends more than anyone can read. A railway on Troupe, run at 256× in a
+              Web Worker, sends its page about a thousand frames every 16 ms, and with Backstage
+              open the page had no room left to draw. So each batch of frames is thinned where it
+              crosses, to every actor’s last few messages and its deepest, whole, with a count of
+              the rest, and the selected actor’s panels, whose tables change faster than anyone can
+              read, redraw four times a second. The tree still draws every frame, so messages are
+              seen to move. With the CPU slowed six times, the page went from 21 frames a second,
+              many of them late, to 59, none late <Record id="0058" />.
+            </p>
           </section>
 
           <section id="event-sourcing" aria-labelledby="event-sourcing-h">
@@ -851,13 +861,8 @@ export function WriteUp({ data }: { data: WriteupData }) {
               typechecked, beside a short guide for agents, <code>llms.txt</code>. In a second
               round, every agent read the guide, and most of the first round’s mistakes weren’t made
               again. The examples were copied almost word for word, the one flaw in them included,
-              so an example has to be right <Record id="0048" />. Next is Backstage under a busy
-              system. At 256×, a railway on Troupe sends its page about a thousand events every 16
-              ms, and the page has no room left to draw the selected actor’s panels, which change
-              faster than anyone can read. So the frames will be thinned where they cross, to each
-              actor’s last few messages and a count of the rest, and those panels will redraw four
-              times a second <Record id="0058" />. After that, the roadmap’s later ideas, none of
-              them scheduled:
+              so an example has to be right <Record id="0048" />. After that, the roadmap’s later
+              ideas, none of them scheduled:
             </p>
             <ul className="wu-list">
               <li>A dispatcher on worker threads, for actors that are heavy on CPU.</li>

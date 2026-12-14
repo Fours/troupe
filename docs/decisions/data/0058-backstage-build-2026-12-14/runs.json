@@ -1,0 +1,646 @@
+{
+  "record": "0058",
+  "date": "2026-12-14",
+  "machine": "Apple M5 Pro, 18 cores, macOS 26.4",
+  "browser": "Chromium 159.0.8154.6 (Playwright 1.65.1, headless), 1280x720",
+  "signalBox": {
+    "page": "Signal Box at 2064d5b in a scratch copy, built without minification, ?seed=1&speed=256, Backstage open on the junction, measured after railway time 7:10",
+    "variants": {
+      "plain": "on 1.7.0, its /backstage/ui unminified: as 1.7.0 ships",
+      "upgrade": "Signal Box unchanged, on this build of Troupe (1.8.0 before release), /backstage/ui unminified",
+      "both": "upgrade, with the bridge calling coalesceFrames() on each pace"
+    },
+    "units": "frames from requestAnimationFrame counts and long-animation-frame entries over 10 s; busy and self time in ms of main-thread time per second of real time, from a Chromium trace of 10 s; *_6xr is a repeat of *_6x",
+    "runs": {
+      "both_10x": {
+        "throttle": 10,
+        "seconds": 10,
+        "framesDrawn": 309,
+        "framesPerSecond": 31,
+        "longFrames": 4,
+        "longestMs": 55,
+        "railwaySeconds": 2577
+      },
+      "both_1x": {
+        "throttle": 1,
+        "seconds": 10,
+        "framesDrawn": 600,
+        "framesPerSecond": 60,
+        "longFrames": 0,
+        "longestMs": 0,
+        "railwaySeconds": 2561,
+        "busyMsPerSec": 146.9,
+        "selfMsPerSec": {
+          "FunctionCall": 42.8,
+          "Paint": 19.7,
+          "PaintArtifactCompositor::Update": 14.5,
+          "Blink.CompositingInputs.UpdateTime": 7.9,
+          "Document::recalcStyle": 6.7,
+          "v8.callFunction": 6.5,
+          "LocalFrameView::performLayout": 6.4,
+          "ThreadControllerImpl::RunTask": 5.7,
+          "SerializedScriptValueFactory::deserialize": 4.6,
+          "LocalFrameView::RunPaintLifecyclePhase": 4.1,
+          "EventDispatch": 2.6,
+          "Blink.PrePaint.UpdateTime": 2.4,
+          "LocalFrameView::UpdateStyleAndLayout": 2,
+          "UpdateLayer": 1.7,
+          "Layout": 1.5,
+          "AnimationTimeline::serviceAnimations": 1.5,
+          "Commit": 1.4,
+          "InlineNode::ShapeTextIncludingFirstLine": 1.4,
+          "PageAnimator::serviceScriptedAnimations": 1.4,
+          "HitTest": 1.3,
+          "EventHandler::handleMouseMoveEvent": 0.7,
+          "WebFrameWidgetImpl::UpdateLifecycle": 0.7,
+          "RunTask": 0.6,
+          "PendingAnimations::notifyCompositorAnimationStarted": 0.6,
+          "AsyncTask Run": 0.6,
+          "Blink.Paint.UpdateTime": 0.5,
+          "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE": 0.5,
+          "Document::updateStyle": 0.4,
+          "Document::rebuildLayoutTree": 0.4,
+          "MessagePort::Accept": 0.3,
+          "V8.GC_MC_INCREMENTAL": 0.3,
+          "LocalFrameView::RunStyleAndLayoutLifecyclePhases": 0.2,
+          "CullRectUpdate": 0.2,
+          "Blink.Layout.UpdateTime": 0.2,
+          "HandlePostMessage": 0.2,
+          "AsyncTask Scheduled": 0.2,
+          "UpdateLayoutTree": 0.2
+        }
+      },
+      "both_6x": {
+        "throttle": 6,
+        "seconds": 10,
+        "framesDrawn": 591,
+        "framesPerSecond": 59,
+        "longFrames": 0,
+        "longestMs": 0,
+        "railwaySeconds": 2565
+      },
+      "both_6xr": {
+        "throttle": 6,
+        "seconds": 10,
+        "framesDrawn": 585,
+        "framesPerSecond": 59,
+        "longFrames": 0,
+        "longestMs": 0,
+        "railwaySeconds": 2565
+      },
+      "plain_10x": {
+        "throttle": 10,
+        "seconds": 10,
+        "framesDrawn": 79,
+        "framesPerSecond": 8,
+        "longFrames": 79,
+        "longestMs": 150,
+        "railwaySeconds": 2633
+      },
+      "plain_1x": {
+        "throttle": 1,
+        "seconds": 10,
+        "framesDrawn": 600,
+        "framesPerSecond": 60,
+        "longFrames": 0,
+        "longestMs": 0,
+        "railwaySeconds": 2563,
+        "busyMsPerSec": 277.1,
+        "selfMsPerSec": {
+          "FunctionCall": 85.7,
+          "Paint": 30.7,
+          "LocalFrameView::performLayout": 30.1,
+          "SerializedScriptValueFactory::deserialize": 27.6,
+          "PaintArtifactCompositor::Update": 20.7,
+          "ThreadControllerImpl::RunTask": 10.8,
+          "Blink.CompositingInputs.UpdateTime": 10,
+          "UpdateLayer": 9.2,
+          "LocalFrameView::RunPaintLifecyclePhase": 7.7,
+          "Blink.PrePaint.UpdateTime": 6,
+          "InlineNode::ShapeTextIncludingFirstLine": 4.5,
+          "LocalFrameView::UpdateStyleAndLayout": 4.1,
+          "Layout": 2.9,
+          "v8.callFunction": 2.8,
+          "Document::recalcStyle": 2.2,
+          "Commit": 2,
+          "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE": 1.8,
+          "HitTest": 1.4,
+          "AnimationTimeline::serviceAnimations": 1.1,
+          "PageAnimator::serviceScriptedAnimations": 0.9,
+          "V8.GC_MC_INCREMENTAL": 0.9,
+          "WebFrameWidgetImpl::UpdateLifecycle": 0.8,
+          "EventHandler::handleMouseMoveEvent": 0.8,
+          "RunTask": 0.8,
+          "Blink.Paint.UpdateTime": 0.8,
+          "V8.GC_MC_INCREMENTAL_EMBEDDER_TRACING": 0.7,
+          "EventDispatch": 0.5,
+          "V8.GC_MARK_COMPACTOR": 0.4,
+          "MessagePort::Accept": 0.4,
+          "Document::updateStyle": 0.4,
+          "V8.GC_SCAVENGER_SCAVENGE_PARALLEL": 0.4,
+          "CullRectUpdate": 0.4,
+          "LocalFrameView::RunStyleAndLayoutLifecyclePhases": 0.3,
+          "AsyncTask Run": 0.3,
+          "HandlePostMessage": 0.3,
+          "SerializedScriptValueFactory::create": 0.3,
+          "V8.GC_HEAP_EMBEDDER_TRACING_EPILOGUE": 0.3,
+          "V8.GC_MC_EVACUATE_COPY_PARALLEL": 0.3,
+          "Blink.Layout.UpdateTime": 0.3,
+          "UpdateLayoutTree": 0.2,
+          "LayoutView::HitTest": 0.2,
+          "WebFrameWidgetImpl::BeginMainFrame": 0.2,
+          "V8.GC_MC_MARK_EMBEDDER_TRACING": 0.2,
+          "BlinkScheduler_PerformMicrotaskCheckpoint": 0.2
+        }
+      },
+      "plain_6x": {
+        "throttle": 6,
+        "seconds": 10,
+        "framesDrawn": 213,
+        "framesPerSecond": 21,
+        "longFrames": 30,
+        "longestMs": 65,
+        "railwaySeconds": 2570
+      },
+      "plain_6xr": {
+        "throttle": 6,
+        "seconds": 10,
+        "framesDrawn": 218,
+        "framesPerSecond": 22,
+        "longFrames": 24,
+        "longestMs": 88,
+        "railwaySeconds": 2572
+      },
+      "upgrade_10x": {
+        "throttle": 10,
+        "seconds": 10,
+        "framesDrawn": 146,
+        "framesPerSecond": 15,
+        "longFrames": 89,
+        "longestMs": 120,
+        "railwaySeconds": 2580
+      },
+      "upgrade_1x": {
+        "throttle": 1,
+        "seconds": 10,
+        "framesDrawn": 601,
+        "framesPerSecond": 60,
+        "longFrames": 0,
+        "longestMs": 0,
+        "railwaySeconds": 2562,
+        "busyMsPerSec": 170.7,
+        "selfMsPerSec": {
+          "FunctionCall": 47,
+          "SerializedScriptValueFactory::deserialize": 27.3,
+          "Paint": 18.4,
+          "PaintArtifactCompositor::Update": 14.5,
+          "Blink.CompositingInputs.UpdateTime": 7.1,
+          "v8.callFunction": 6.5,
+          "Document::recalcStyle": 6.3,
+          "LocalFrameView::performLayout": 6.1,
+          "ThreadControllerImpl::RunTask": 6,
+          "LocalFrameView::RunPaintLifecyclePhase": 3.2,
+          "EventDispatch": 2.5,
+          "Blink.PrePaint.UpdateTime": 2.3,
+          "LocalFrameView::UpdateStyleAndLayout": 1.9,
+          "UpdateLayer": 1.7,
+          "AnimationTimeline::serviceAnimations": 1.5,
+          "Layout": 1.4,
+          "Commit": 1.3,
+          "InlineNode::ShapeTextIncludingFirstLine": 1.3,
+          "HitTest": 1.1,
+          "PageAnimator::serviceScriptedAnimations": 0.9,
+          "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE": 0.8,
+          "V8.GC_SCAVENGER_SCAVENGE_PARALLEL": 0.7,
+          "EventHandler::handleMouseMoveEvent": 0.7,
+          "WebFrameWidgetImpl::UpdateLifecycle": 0.7,
+          "AsyncTask Run": 0.6,
+          "RunTask": 0.6,
+          "PendingAnimations::notifyCompositorAnimationStarted": 0.6,
+          "V8.GC_MC_INCREMENTAL": 0.5,
+          "Blink.Paint.UpdateTime": 0.4,
+          "Document::updateStyle": 0.4,
+          "V8.GC_MC_INCREMENTAL_EMBEDDER_TRACING": 0.4,
+          "Document::rebuildLayoutTree": 0.4,
+          "MessagePort::Accept": 0.2,
+          "LocalFrameView::RunStyleAndLayoutLifecyclePhases": 0.2,
+          "CullRectUpdate": 0.2,
+          "AsyncTask Scheduled": 0.2
+        }
+      },
+      "upgrade_6x": {
+        "throttle": 6,
+        "seconds": 10,
+        "framesDrawn": 453,
+        "framesPerSecond": 45,
+        "longFrames": 0,
+        "longestMs": 0,
+        "railwaySeconds": 2580
+      },
+      "upgrade_6xr": {
+        "throttle": 6,
+        "seconds": 10,
+        "framesDrawn": 427,
+        "framesPerSecond": 43,
+        "longFrames": 1,
+        "longestMs": 51,
+        "railwaySeconds": 2572
+      }
+    }
+  },
+  "paint": {
+    "page": "Signal Box as in both, with the store applying only hello and cluster frames, so Backstage's DOM stays as its hello drew it; unthrottled; 3 s traced with invalidation tracking, after the layer tree was read",
+    "variants": {
+      "open": "Backstage open, frozen",
+      "hidden": ".backstage{display:none}",
+      "closed": "Backstage closed",
+      "noscroll": "open, with .bs-value, .bs-tree and .bs-scroll given overflow: visible"
+    },
+    "runs": {
+      "open": {
+        "layers": 20,
+        "backstageLayers": 11,
+        "inBackstage": [
+          {
+            "node": "PRE.bs-value",
+            "w": 326,
+            "h": 266,
+            "why": ["Is a scrollable overflow element using accelerated scrolling."]
+          },
+          {
+            "node": "PRE.bs-value",
+            "w": 326,
+            "h": 2855,
+            "why": ["Overlaps other composited content."]
+          },
+          {
+            "node": "FIGCAPTION.",
+            "w": 329,
+            "h": 695,
+            "why": ["Overlaps other composited content."]
+          },
+          {
+            "node": "PRE.bs-value",
+            "w": 183,
+            "h": 1279,
+            "why": ["Overlaps other composited content."]
+          },
+          {
+            "node": "FIGCAPTION.",
+            "w": 706,
+            "h": 707,
+            "why": ["Overlaps other composited content."]
+          },
+          {
+            "node": "PRE.bs-value",
+            "w": 326,
+            "h": 266,
+            "why": ["Is a scrollable overflow element using accelerated scrolling."]
+          },
+          {
+            "node": "PRE.bs-value",
+            "w": 326,
+            "h": 2855,
+            "why": ["Overlaps other composited content."]
+          },
+          {
+            "node": "SECTION.",
+            "w": 330,
+            "h": 539,
+            "why": ["Overlaps other composited content."]
+          },
+          {
+            "node": "PRE.bs-value",
+            "w": 182,
+            "h": 1279,
+            "why": ["Overlaps other composited content."]
+          },
+          {
+            "node": "DIV.bs-tree",
+            "w": 258,
+            "h": 476,
+            "why": ["Is a scrollable overflow element using accelerated scrolling."]
+          },
+          {
+            "node": "DIV.bs-tree",
+            "w": 258,
+            "h": 660,
+            "why": ["Overlaps other composited content."]
+          }
+        ],
+        "msPerSec": {
+          "Paint": 27.7,
+          "PrePaint": 5.5,
+          "Layerize": 15.5,
+          "PaintArtifactCompositor::Update": 15.5,
+          "UpdateLayerTree": 0,
+          "Layout": 7.1,
+          "UpdateLayoutTree": 2.7
+        },
+        "invalidations": {
+          "StyleRecalcInvalidationTracking | LI | Inline CSS style declaration was mutated": 1449,
+          "LayoutInvalidationTracking | #text | Text changed": 324,
+          "StyleRecalcInvalidationTracking | rect class='box' | Attribute": 229,
+          "LayoutInvalidationTracking | line | SVG resource invalidated": 192,
+          "LayoutInvalidationTracking | rect class='box' | SVG resource invalidated": 192,
+          "LayoutInvalidationTracking | text class='headcode' | SVG resource invalidated": 192,
+          "LayoutInvalidationTracking | DIV id='thumb' | Slider value changed": 159,
+          "ScheduleStyleInvalidationTracking | polyline class='section occupied' | ": 119,
+          "StyleInvalidatorInvalidationTracking | polyline class='section occupied' | Invalidation set invalidates self": 119,
+          "StyleRecalcInvalidationTracking | polyline class='section occupied' | Related style rule": 119,
+          "ScheduleStyleInvalidationTracking | polyline class='section locked' | ": 65,
+          "StyleInvalidatorInvalidationTracking | polyline class='section locked' | Invalidation set invalidates self": 65,
+          "StyleRecalcInvalidationTracking | polyline class='section locked' | Related style rule": 65,
+          "ScheduleStyleInvalidationTracking | polyline class='section clear' | ": 62,
+          "StyleInvalidatorInvalidationTracking | polyline class='section clear' | Invalidation set invalidates self": 62,
+          "StyleRecalcInvalidationTracking | polyline class='section clear' | Related style rule": 62,
+          "ScheduleStyleInvalidationTracking | line class='leg moving' | ": 56,
+          "StyleInvalidatorInvalidationTracking | line class='leg moving' | Invalidation set invalidates self": 56,
+          "StyleRecalcInvalidationTracking | line class='leg moving' | Related style rule": 56,
+          "ScheduleStyleInvalidationTracking | line class='leg lit' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg lit' | Invalidation set invalidates self": 34,
+          "StyleRecalcInvalidationTracking | line class='leg lit' | Related style rule": 34,
+          "ScheduleStyleInvalidationTracking | line class='leg off' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg off' | Invalidation set invalidates self": 34,
+          "StyleRecalcInvalidationTracking | line class='leg off' | Related style rule": 34
+        }
+      },
+      "hidden": {
+        "layers": 7,
+        "backstageLayers": 0,
+        "inBackstage": [],
+        "msPerSec": {
+          "Paint": 9.8,
+          "PrePaint": 2.6,
+          "Layerize": 2.4,
+          "PaintArtifactCompositor::Update": 2.3,
+          "UpdateLayerTree": 0,
+          "Layout": 5.9,
+          "UpdateLayoutTree": 2.6
+        },
+        "invalidations": {
+          "StyleRecalcInvalidationTracking | LI | Inline CSS style declaration was mutated": 1450,
+          "LayoutInvalidationTracking | #text | Text changed": 323,
+          "StyleRecalcInvalidationTracking | rect class='box' | Attribute": 232,
+          "LayoutInvalidationTracking | line | SVG resource invalidated": 196,
+          "LayoutInvalidationTracking | rect class='box' | SVG resource invalidated": 196,
+          "LayoutInvalidationTracking | text class='headcode' | SVG resource invalidated": 196,
+          "LayoutInvalidationTracking | DIV id='thumb' | Slider value changed": 159,
+          "ScheduleStyleInvalidationTracking | polyline class='section occupied' | ": 119,
+          "StyleInvalidatorInvalidationTracking | polyline class='section occupied' | Invalidation set invalidates self": 119,
+          "StyleRecalcInvalidationTracking | polyline class='section occupied' | Related style rule": 119,
+          "ScheduleStyleInvalidationTracking | polyline class='section locked' | ": 65,
+          "StyleInvalidatorInvalidationTracking | polyline class='section locked' | Invalidation set invalidates self": 65,
+          "StyleRecalcInvalidationTracking | polyline class='section locked' | Related style rule": 65,
+          "ScheduleStyleInvalidationTracking | polyline class='section clear' | ": 62,
+          "StyleInvalidatorInvalidationTracking | polyline class='section clear' | Invalidation set invalidates self": 62,
+          "StyleRecalcInvalidationTracking | polyline class='section clear' | Related style rule": 62,
+          "ScheduleStyleInvalidationTracking | line class='leg moving' | ": 60,
+          "StyleInvalidatorInvalidationTracking | line class='leg moving' | Invalidation set invalidates self": 60,
+          "StyleRecalcInvalidationTracking | line class='leg moving' | Related style rule": 60,
+          "ScheduleStyleInvalidationTracking | line class='leg lit' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg lit' | Invalidation set invalidates self": 34,
+          "StyleRecalcInvalidationTracking | line class='leg lit' | Related style rule": 34,
+          "ScheduleStyleInvalidationTracking | line class='leg off' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg off' | Invalidation set invalidates self": 34,
+          "StyleRecalcInvalidationTracking | line class='leg off' | Related style rule": 34
+        }
+      },
+      "closed": {
+        "layers": 7,
+        "backstageLayers": 0,
+        "inBackstage": [],
+        "msPerSec": {
+          "Paint": 9.7,
+          "PrePaint": 2.5,
+          "Layerize": 2.4,
+          "PaintArtifactCompositor::Update": 2.4,
+          "UpdateLayerTree": 0,
+          "Layout": 6.1,
+          "UpdateLayoutTree": 2.6
+        },
+        "invalidations": {
+          "StyleRecalcInvalidationTracking | LI | Inline CSS style declaration was mutated": 1408,
+          "LayoutInvalidationTracking | #text | Text changed": 318,
+          "StyleRecalcInvalidationTracking | rect class='box' | Attribute": 217,
+          "LayoutInvalidationTracking | line | SVG resource invalidated": 184,
+          "LayoutInvalidationTracking | rect class='box' | SVG resource invalidated": 184,
+          "LayoutInvalidationTracking | text class='headcode' | SVG resource invalidated": 184,
+          "LayoutInvalidationTracking | DIV id='thumb' | Slider value changed": 157,
+          "ScheduleStyleInvalidationTracking | polyline class='section occupied' | ": 105,
+          "StyleInvalidatorInvalidationTracking | polyline class='section occupied' | Invalidation set invalidates self": 105,
+          "StyleRecalcInvalidationTracking | polyline class='section occupied' | Related style rule": 105,
+          "ScheduleStyleInvalidationTracking | polyline class='section locked' | ": 65,
+          "StyleInvalidatorInvalidationTracking | polyline class='section locked' | Invalidation set invalidates self": 65,
+          "StyleRecalcInvalidationTracking | polyline class='section locked' | Related style rule": 65,
+          "ScheduleStyleInvalidationTracking | line class='leg moving' | ": 64,
+          "StyleInvalidatorInvalidationTracking | line class='leg moving' | Invalidation set invalidates self": 64,
+          "StyleRecalcInvalidationTracking | line class='leg moving' | Related style rule": 64,
+          "ScheduleStyleInvalidationTracking | polyline class='section clear' | ": 56,
+          "StyleInvalidatorInvalidationTracking | polyline class='section clear' | Invalidation set invalidates self": 56,
+          "StyleRecalcInvalidationTracking | polyline class='section clear' | Related style rule": 56,
+          "ScheduleStyleInvalidationTracking | line class='leg lit' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg lit' | Invalidation set invalidates self": 34,
+          "StyleRecalcInvalidationTracking | line class='leg lit' | Related style rule": 34,
+          "ScheduleStyleInvalidationTracking | line class='leg off' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg off' | Invalidation set invalidates self": 34,
+          "StyleRecalcInvalidationTracking | line class='leg off' | Related style rule": 34
+        }
+      },
+      "noscroll": {
+        "layers": 9,
+        "backstageLayers": 0,
+        "inBackstage": [],
+        "msPerSec": {
+          "Paint": 36.8,
+          "PrePaint": 5.4,
+          "Layerize": 4.5,
+          "PaintArtifactCompositor::Update": 4.5,
+          "UpdateLayerTree": 0,
+          "Layout": 7.4,
+          "UpdateLayoutTree": 2.9
+        },
+        "invalidations": {
+          "StyleRecalcInvalidationTracking | LI | Inline CSS style declaration was mutated": 1449,
+          "LayoutInvalidationTracking | #text | Text changed": 327,
+          "StyleRecalcInvalidationTracking | rect class='box' | Attribute": 231,
+          "LayoutInvalidationTracking | line | SVG resource invalidated": 194,
+          "LayoutInvalidationTracking | rect class='box' | SVG resource invalidated": 194,
+          "LayoutInvalidationTracking | text class='headcode' | SVG resource invalidated": 194,
+          "LayoutInvalidationTracking | DIV id='thumb' | Slider value changed": 159,
+          "ScheduleStyleInvalidationTracking | polyline class='section occupied' | ": 117,
+          "StyleInvalidatorInvalidationTracking | polyline class='section occupied' | Invalidation set invalidates self": 117,
+          "StyleRecalcInvalidationTracking | polyline class='section occupied' | Related style rule": 117,
+          "ScheduleStyleInvalidationTracking | line class='leg moving' | ": 68,
+          "StyleInvalidatorInvalidationTracking | line class='leg moving' | Invalidation set invalidates self": 68,
+          "StyleRecalcInvalidationTracking | line class='leg moving' | Related style rule": 68,
+          "ScheduleStyleInvalidationTracking | polyline class='section locked' | ": 65,
+          "StyleInvalidatorInvalidationTracking | polyline class='section locked' | Invalidation set invalidates self": 65,
+          "StyleRecalcInvalidationTracking | polyline class='section locked' | Related style rule": 65,
+          "ScheduleStyleInvalidationTracking | polyline class='section clear' | ": 61,
+          "StyleInvalidatorInvalidationTracking | polyline class='section clear' | Invalidation set invalidates self": 61,
+          "StyleRecalcInvalidationTracking | polyline class='section clear' | Related style rule": 61,
+          "LayoutInvalidationTracking | line class='leg moving' | Style changed": 34,
+          "ScheduleStyleInvalidationTracking | line class='leg lit' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg lit' | Invalidation set invalidates self": 34,
+          "StyleRecalcInvalidationTracking | line class='leg lit' | Related style rule": 34,
+          "ScheduleStyleInvalidationTracking | line class='leg off' | ": 34,
+          "StyleInvalidatorInvalidationTracking | line class='leg off' | Invalidation set invalidates self": 34
+        }
+      }
+    }
+  },
+  "busyPage": {
+    "page": "e2e/busy.ts: 170 messages a pace into a region, each delivered three times, 31,875 deliveries a second; the junction selected; 8 s after 3 s warming up",
+    "variants": {
+      "ui": "1.7.0, built from a2b9db0, or 1.8.0, this build",
+      "bridge": "raw: every frame posted; coalesced: through coalesceFrames()"
+    },
+    "runs": [
+      {
+        "ui": "1.7.0",
+        "bridge": "raw",
+        "throttle": 1,
+        "fps": 60,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "raw",
+        "throttle": 6,
+        "fps": 40,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "raw",
+        "throttle": 8,
+        "fps": 23,
+        "long": 4,
+        "longest": 64
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "raw",
+        "throttle": 10,
+        "fps": 15,
+        "long": 92,
+        "longest": 82
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "raw",
+        "throttle": 12,
+        "fps": 10,
+        "long": 76,
+        "longest": 121
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "raw",
+        "throttle": 16,
+        "fps": 6,
+        "long": 40,
+        "longest": 156
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "coalesced",
+        "throttle": 1,
+        "fps": 60,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "coalesced",
+        "throttle": 6,
+        "fps": 51,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.7.0",
+        "bridge": "coalesced",
+        "throttle": 10,
+        "fps": 26,
+        "long": 2,
+        "longest": 53
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "raw",
+        "throttle": 1,
+        "fps": 60,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "raw",
+        "throttle": 6,
+        "fps": 60,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "raw",
+        "throttle": 10,
+        "fps": 33,
+        "long": 3,
+        "longest": 57
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "coalesced",
+        "throttle": 1,
+        "fps": 60,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "coalesced",
+        "throttle": 6,
+        "fps": 60,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "coalesced",
+        "throttle": 8,
+        "fps": 58,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "coalesced",
+        "throttle": 10,
+        "fps": 47,
+        "long": 0,
+        "longest": 0
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "coalesced",
+        "throttle": 12,
+        "fps": 37,
+        "long": 1,
+        "longest": 62
+      },
+      {
+        "ui": "1.8.0",
+        "bridge": "coalesced",
+        "throttle": 16,
+        "fps": 24,
+        "long": 9,
+        "longest": 89
+      }
+    ]
+  }
+}

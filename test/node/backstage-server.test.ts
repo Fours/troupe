@@ -260,6 +260,34 @@ describe('serveBackstage: /events', () => {
     expect(kit.scheduler.nextTimerAt()).toBeUndefined();
   });
 
+  it("coalesces each batch, on each connection's own", async () => {
+    const { kit, port } = await start();
+    const ref = kit.system.spawn(idle, 'busy');
+    await kit.settle();
+    const early = await openStream(port);
+    await early.next();
+    for (let i = 0; i < 20; i++) ref.tell('hi');
+    await kit.settle();
+    // A second connection, opened while the first one's batch waits.
+    const late = await openStream(port);
+    await late.next();
+    for (let i = 0; i < 2; i++) ref.tell('hi');
+    await kit.settle();
+    await kit.advance(BATCH_MS);
+
+    const first = await early.next();
+    const delivered = events(first).filter((e) => e.type === 'delivered');
+    // The last three of 22, and the deepest, which is one of them since each was handled at once.
+    expect(delivered).toHaveLength(3);
+    expect(first[first.length - 1]).toMatchObject({
+      type: 'omitted',
+      actors: [{ path: '/user/busy', delivered: 19, processed: 19, depth: 0 }],
+    });
+    // The second saw only two, which pass through whole.
+    const second = await late.next();
+    expect(second.map((f) => f.type)).toEqual(['event', 'event', 'event', 'event']);
+  });
+
   it('gives a reconnect a fresh hello, with what happened while it was away', async () => {
     const { kit, port } = await start();
     const first = await openStream(port);
@@ -278,7 +306,8 @@ describe('serveBackstage: /events', () => {
 
   it('drops a connection that stops reading, which then reconnects to a fresh hello', async () => {
     const { kit, port } = await start({ maxBuffered: 64 * 1024 });
-    const ref = kit.system.spawn(idle, 'busy');
+    // Many actors, each told no more a batch than coalescing keeps, so every message goes out.
+    const refs = Array.from({ length: 30 }, (_, i) => kit.system.spawn(idle, `busy-${String(i)}`));
     const stuck = await openStream(port);
     await stuck.next();
     stuck.res.pause();
@@ -288,14 +317,14 @@ describe('serveBackstage: /events', () => {
     // Big messages, until the socket's buffers are full and the server's passes its limit.
     const big = 'x'.repeat(1_500);
     for (let round = 0; round < 200 && !state.dropped; round++) {
-      for (let i = 0; i < 100; i++) ref.tell(big);
+      for (const ref of refs) for (let i = 0; i < 3; i++) ref.tell(big);
       await kit.advance(BATCH_MS);
       await roundTrip(port);
     }
     expect(state.dropped).toBe(true);
 
     const again = await openStream(port);
-    expect(hello(await again.next()).actors.map((a) => a.path)).toEqual(['/user/busy']);
+    expect(hello(await again.next()).actors).toHaveLength(30);
   });
 });
 

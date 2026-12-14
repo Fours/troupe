@@ -98,7 +98,8 @@ const POSTGRES_VALUES = ['postgresPersistence'];
 const POSTGRES_TYPES = ['PgPool', 'PgPoolClient', 'PgQueryable', 'PostgresPersistence'];
 // The milestone 3 spec's protocol, plus the types its frames and responses are made of, and
 // milestone 4's version 2 (T9): its number, and the cluster a hello and a `cluster` frame carry.
-const BACKSTAGE_VALUES = ['backstage', 'encode', 'PROTOCOL'];
+// 1.8.0 adds coalescing, for transports that carry frames in batches (0058).
+const BACKSTAGE_VALUES = ['backstage', 'coalesceFrames', 'encode', 'PROTOCOL'];
 const BACKSTAGE_TYPES = [
   'ActorInfo',
   'ActorStatus',
@@ -109,9 +110,11 @@ const BACKSTAGE_TYPES = [
   'BackstageResponse',
   'BackstageSource',
   'ClusterInfo',
+  'CoalesceOptions',
   'EntityTypeInfo',
   'Frame',
   'MemberInfo',
+  'OmittedActor',
   'TimelineEvent',
   'WireEvent',
   'WireValue',

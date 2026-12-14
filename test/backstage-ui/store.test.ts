@@ -1,9 +1,11 @@
 import {
   backstage,
+  coalesceFrames,
   type ActorInfo,
   type ClusterInfo,
   type Frame,
   type MemberInfo,
+  type OmittedActor,
   type WireEvent,
 } from '@kylewillett/troupe/backstage';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +18,9 @@ import {
   MESSAGES_PER_ACTOR,
   MOVE_MS,
   PENDING,
+  isOmitted,
   type ActorView,
+  type MessageView,
   type BackstageStore,
   type HelloV1,
 } from '../../backstage/src/store/store.ts';
@@ -52,6 +56,10 @@ const running = (path: string, more: Partial<ActorInfo> = {}): ActorInfo => ({
   depth: 0,
   ...more,
 });
+
+/** An actor's messages, without the rows for those left out. */
+const kept = (view: ActorView): MessageView[] =>
+  view.messages.filter((m): m is MessageView => !isOmitted(m));
 
 const SHOW = '/user/box-office/hamlet';
 const OFFICE = '/user/box-office';
@@ -267,7 +275,7 @@ describe('the Backstage store', () => {
       );
       store.apply(ev('failed', { at: 1, path: SHOW, error, directive: 'restart' }));
       expect(actor(store, SHOW).phase).toBe('restarting');
-      expect(actor(store, SHOW).messages.at(-1)?.outcome).toBe('failed');
+      expect(kept(actor(store, SHOW)).at(-1)?.outcome).toBe('failed');
 
       store.apply(ev('restarted', { at: 201, path: SHOW, attempt: 1, delayMs: 200 }));
       expect(actor(store, SHOW).phase).toBe('starting');
@@ -318,7 +326,7 @@ describe('the Backstage store', () => {
         ev('delivered', { at: 12, path: SHOW, id: 2, message: { type: 'expire' }, depth: 2 }),
       );
       expect(actor(store, SHOW)).toMatchObject({ depth: 2, peakDepth: 2 });
-      expect(actor(store, SHOW).messages.map((m) => m.outcome)).toEqual(['waiting', 'waiting']);
+      expect(kept(actor(store, SHOW)).map((m) => m.outcome)).toEqual(['waiting', 'waiting']);
 
       // Taken at 15, written by 18.
       store.apply(
@@ -464,7 +472,7 @@ describe('the Backstage store', () => {
           ev('processed', { at: id, path: SHOW, id, durationMs: 0, depth: 0, stateChanged: false }),
         );
       }
-      const { messages } = actor(store, SHOW);
+      const messages = kept(actor(store, SHOW));
       expect(messages).toHaveLength(MESSAGES_PER_ACTOR);
       expect(messages[0]?.id).toBe(51);
       expect(messages.every((m) => m.outcome === 'processed')).toBe(true);
@@ -479,7 +487,7 @@ describe('the Backstage store', () => {
       store.apply(
         ev('processed', { at: 1, path: SHOW, id: 1, durationMs: 0, depth: 0, stateChanged: false }),
       );
-      const { messages } = actor(store, SHOW);
+      const messages = kept(actor(store, SHOW));
       expect(messages).toHaveLength(MESSAGES_PER_ACTOR);
       expect(messages.some((m) => m.id === 1)).toBe(false);
     });
@@ -506,8 +514,8 @@ describe('the Backstage store', () => {
         }),
       );
       const after = actor(store, SHOW);
-      expect(before.messages.at(-1)?.outcome).toBe('waiting');
-      expect(after.messages.at(-1)?.outcome).toBe('processed');
+      expect(kept(before).at(-1)?.outcome).toBe('waiting');
+      expect(kept(after).at(-1)?.outcome).toBe('processed');
     });
 
     it(`keeps ${String(DEPTH_WINDOW_MS / 1_000)} s of depth samples`, () => {
@@ -747,6 +755,158 @@ describe('the Backstage store', () => {
     });
   });
 
+  describe('omitted frames', () => {
+    const gap = (fields: Partial<OmittedActor> & { path: string }): OmittedActor => ({
+      delivered: 0,
+      processed: 0,
+      depth: 0,
+      at: 0,
+      stateChanged: false,
+      ...fields,
+    });
+    const omitted = (...actors: OmittedActor[]): Frame => ({ type: 'omitted', actors });
+    const delivered = (id: number, depth = 1, at = 0) =>
+      ev('delivered', { at, path: SHOW, id, message: id, depth });
+    const processed = (id: number, at = 0) =>
+      ev('processed', { at, path: SHOW, id, durationMs: 0, depth: 0, stateChanged: false });
+    const rows = (view: ActorView) =>
+      view.messages.map((m) => (isOmitted(m) ? `+${String(m.omitted)}` : m.id));
+
+    it('counts what was left out in the totals, and takes how each mailbox was left', () => {
+      const store = connected();
+      store.apply(delivered(10, 4, 5));
+      const before = actor(store, SHOW).stateVersion;
+      store.apply(
+        omitted(
+          gap({
+            path: SHOW,
+            delivered: 9,
+            processed: 7,
+            depth: 2,
+            at: 6,
+            stateChanged: true,
+            lastId: 9,
+          }),
+          // An actor the store doesn't know still counts.
+          gap({ path: '/user/elsewhere', delivered: 3, processed: 3, at: 8, lastId: 4 }),
+        ),
+      );
+      const view = store.view();
+      expect(view.totals).toMatchObject({ delivered: 13, processed: 10 });
+      expect(view.now).toBe(8);
+      expect(actor(store, SHOW)).toMatchObject({ depth: 2, peakDepth: 4 });
+      expect(actor(store, SHOW).depths.at(-1)).toEqual({ at: 6, depth: 2, peak: 2 });
+      expect(actor(store, SHOW).stateVersion).toBe(before + 1);
+      // No state changed in what was left out, so there's nothing new to ask for.
+      store.apply(omitted(gap({ path: SHOW, processed: 1 })));
+      expect(actor(store, SHOW).stateVersion).toBe(before + 1);
+    });
+
+    it('shows a row for messages left out, before the kept ones that came after them', () => {
+      const store = connected();
+      // A batch: 1 kept as the deepest, 2 to 6 left out, 7 and 8 kept as the last.
+      store.apply(delivered(1, 5));
+      store.apply(delivered(7));
+      store.apply(delivered(8));
+      store.apply(omitted(gap({ path: SHOW, delivered: 5, lastId: 6 })));
+      expect(rows(actor(store, SHOW))).toEqual([1, '+5', 7, 8]);
+      // The next: 9 to 11 left out, and 12 kept. Nothing kept between the gaps but 7 and 8.
+      store.apply(delivered(12));
+      store.apply(omitted(gap({ path: SHOW, delivered: 3, lastId: 11 })));
+      expect(rows(actor(store, SHOW))).toEqual([1, '+5', 7, 8, '+3', 12]);
+      // A gap of ends alone adds no row.
+      store.apply(omitted(gap({ path: SHOW, processed: 4 })));
+      expect(rows(actor(store, SHOW))).toHaveLength(6);
+    });
+
+    it('puts a gap with nothing kept after it at the end', () => {
+      const store = connected();
+      // With no messages kept but the deepest, the first of the batch.
+      const lean = createStore();
+      lean.apply(hello([running(SHOW)]));
+      for (const frame of coalesceFrames({ messagesPerActor: 0 })([
+        delivered(1, 3),
+        delivered(2, 2),
+        delivered(3, 1),
+      ])) {
+        lean.apply(frame);
+      }
+      expect(rows(actor(lean, SHOW))).toEqual([1, '+2']);
+      store.apply(omitted(gap({ path: SHOW, delivered: 1, lastId: 9 })));
+      expect(rows(actor(store, SHOW))).toEqual(['+1']);
+    });
+
+    it('marks the message whose handler threw by its id, not the last one shown', () => {
+      const store = connected();
+      const failed = ev('failed', { at: 1, path: SHOW, error: 'x', directive: 'resume' });
+      store.apply(delivered(1));
+      store.apply(processed(1));
+      // 2's delivered was left out, so its processed, which comes through, matches nothing.
+      store.apply(processed(2));
+      store.apply(failed);
+      expect(kept(actor(store, SHOW)).map((m) => m.outcome)).toEqual(['processed']);
+      store.apply(delivered(3));
+      store.apply(processed(3));
+      store.apply(failed);
+      expect(kept(actor(store, SHOW)).map((m) => m.outcome)).toEqual(['processed', 'failed']);
+      // A failure with no processed just before it, as in initial, marks nothing.
+      store.apply(delivered(4));
+      store.apply(processed(4));
+      store.apply(ev('spawned', { at: 2, path: CUSTOMER }));
+      store.apply(failed);
+      expect(kept(actor(store, SHOW)).at(-1)?.outcome).toBe('processed');
+    });
+
+    it('gives the same totals for a coalesced stream, and an older store sees every message whole', async () => {
+      const { night } = testNight();
+      const plain = createStore();
+      const thinned = createStore();
+      // A store from before 0058, which skips the frame type it doesn't know.
+      const older = createStore();
+      const coalesce = coalesceFrames();
+      let batch: Frame[] = [];
+      let left = 0;
+      const flush = () => {
+        for (const frame of coalesce(batch)) {
+          thinned.apply(frame);
+          if (frame.type === 'omitted') left += frame.actors.length;
+          else older.apply(frame);
+        }
+        batch = [];
+      };
+      const source = backstage(night.system);
+      source.connect((frame) => {
+        plain.apply(frame);
+        batch.push(frame);
+        if (batch.length >= 300) flush();
+      });
+      await night.rush();
+      await night.badRequest();
+      await night.clock.advance(5_000);
+      flush();
+      expect(left).toBeGreaterThan(0);
+
+      const { totals } = plain.view();
+      expect(thinned.view().totals).toEqual(totals);
+      // The older store counts only the messages it saw, each of them ended.
+      expect(older.view().totals.delivered).toBeLessThan(totals.delivered);
+      for (const store of [thinned, older]) {
+        for (const view of store.view().actors) {
+          expect(kept(view).filter((m) => m.outcome === 'waiting')).toEqual([]);
+          // A message marked failed is one that threw.
+          const failed = kept(view).filter((m) => m.outcome === 'failed');
+          const threw = kept(actor(plain, view.path)).filter((m) => m.outcome === 'failed');
+          expect(threw.map((m) => m.id)).toEqual(expect.arrayContaining(failed.map((m) => m.id)));
+        }
+        expect(store.view().actors.map((a) => [a.path, a.depth])).toEqual(
+          plain.view().actors.map((a) => [a.path, a.depth]),
+        );
+      }
+      source.close();
+      await night.dispose();
+    });
+  });
+
   it('follows opening night, ending with the tree its hello would show', async () => {
     const { night } = testNight();
     const store = createStore();
@@ -771,7 +931,7 @@ describe('the Backstage store', () => {
     expect(hamlet.failures).toHaveLength(1);
     expect(hamlet.failures[0]?.restart?.attempt).toBe(1);
     expect(hamlet.lastSeq).toBeGreaterThan(0);
-    expect(hamlet.messages.filter((m) => m.outcome === 'waiting')).toEqual([]);
+    expect(kept(hamlet).filter((m) => m.outcome === 'waiting')).toEqual([]);
     const { totals } = store.view();
     expect(totals.delivered).toBeGreaterThan(100);
     source.close();

@@ -1,6 +1,6 @@
 # 0058. Backstage shows a busy system at the rate a person can read it: message events are coalesced where frames cross, and the selected actor's panels redraw four times a second
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-14
 - **Milestone:** After 6, for Signal Box
 
@@ -14,18 +14,19 @@ This record measures where the page's time goes and proposes how Troupe makes it
 
 ## Decision
 
-Proposed, to be built in one minor release:
+Built in 1.8.0, as proposed, with what building it showed:
 
-- **A coalescer in `/backstage`, for whatever carries frames in batches.** `coalesceFrames(options?)` returns a function a transport calls on each batch before it sends it. The function keeps what it needs across batches. Per batch:
-  - Lifecycle events, `cluster` frames and `hello`s go through as they are, in order.
+- **A coalescer in `/backstage`, for whatever carries frames in batches.** `coalesceFrames(options?)` returns a function a transport calls on each batch before it sends it, one per connection, since it keeps what it needs across batches. Per batch:
+  - Every frame but `delivered` and `processed` events goes through as it is, in order: lifecycle events, `deadLetter`s among them, `cluster` frames, `hello`s, and frame types it doesn't know.
   - For each actor, its last `messagesPerActor` messages (3 by default), and the one whose `delivered` left its mailbox deepest, go through whole. A kept `delivered` keeps the event that ends it, a `processed` or a `deadLetter`, even when that event comes in a later batch. So every `delivered` the UI sees still ends exactly once (0020). Peak depths survive, and the last messages are the latest.
-  - For the messages it leaves out, it adds one new frame per batch, `{ type: 'omitted', actors: [{ path, delivered, ended }] }`, with counts, so the UI can show how many it didn't see.
-  - A batch with no more than `messagesPerActor` messages for any actor passes through unchanged. So there's no rate to tune: coalescing bites only when a batch holds more than anyone could read.
-- **Who calls it.** Signal Box's bridge calls it on each pace's frames. `serveBackstage`, which today writes one server-sent event per frame, gathers frames and writes them in batches, coalesced, and its page gets the same relief over HTTP. In the page, `useBackstage` runs it over the frames that arrive between two animation frames, before `store.apply`, so the store's work is bounded as well.
+  - **The message whose handler threw is kept too.** Its `processed` comes just before its `failed` (0020), so the coalescer keeps any `processed` followed by a `failed` of the same actor, and its `delivered` when it's in the same batch. Without it, a UI that marks the message before a `failed` as the one that threw would mark a message that didn't. The store now marks it by id, so a failure among messages left out marks none.
+  - For the messages it leaves out, it adds one frame at the batch's end, `{ type: 'omitted', actors: [{ path, delivered, processed, depth, at, stateChanged, lastId? }] }`. `processed` counts the ends left out, rather than the proposal's `ended`, since a `deadLetter` is never left out. Building the store showed three more fields were needed. `depth` and `at` are how the batch's last message event left the mailbox, since that event may be one left out, and the actor's depth would otherwise stay where the last kept event put it. `stateChanged` says whether any `processed` left out changed the state, without which the details panel wouldn't ask for it again. `lastId` is the last left-out `delivered`'s id, so the UI can place its "37 more" row before the kept messages that came after.
+  - It remembers the left-out messages whose ends are still to come, at most 10,000. One forgotten past that has its end go through, which the store ignores, as it ignores the end of any message it never saw, and the totals stay right.
+  - A batch with no more than `messagesPerActor` messages for any actor, and no end of one left out before, comes back unchanged. So there's no rate to tune: coalescing bites only when a batch holds more than anyone could read.
+  - A `hello` is a new connection, so the coalescer forgets what came before it, and coalesces either side of it on its own.
+- **Who calls it.** Signal Box's bridge calls it on each pace's frames. `serveBackstage`, which already gathered each connection's frames into one server-sent event every 50 ms, coalesces each batch with that connection's coalescer. In the page, `useBackstage` gathers the frames that arrive between two animation frames and coalesces them before `store.apply`, so the store's work is bounded too. A hidden tab draws no animation frames, so past 5,000 waiting frames they're coalesced and applied without one.
 - **The protocol stays at version 2.** `omitted` is a new frame type, which a minor version may add ([0039](0039-what-1-0-promises.md)). An older UI skips it, and sees a stream with fewer messages in it, every one of them whole. A coalesced stream is still the source's stream with frames left out, which a UI already copes with, since messages that went in before it connected never appear either.
-- **The UI redraws the selected actor's panels at most four times a second while they change.** Details and Timeline are memoized and get the selected actor's view at most every 250 ms, with a trailing redraw so the last change shows when the system goes quiet or pauses. A new selection or a change of phase shows at once. They share one `state` request instead of each asking. The recent-messages table shows the `omitted` counts as rows ("37 more"). The tree, which costs little, still draws every animation frame, so messages are still seen to move.
-
-Coalescing does most of the work. Only it helps at 10×, and at 6× it removes the long frames by itself. The calmer panels finish the job at 6× and cost nothing in the protocol. If only one is built, build the coalescer.
+- **The UI redraws the selected actor's panels at most four times a second while they change.** A pacer (`backstage/src/ui/pace.ts`) passes the selected actor's view, and the time it was taken at, to Details and Timeline at most every 250 ms, with a trailing one so the last change shows when the system goes quiet or pauses. A new selection or a change of phase shows at once, in the same render. Both panels are memoized, and share one `state` request, which the pacer also bounds to four a second. The recent-messages table shows each `omitted` count as a row, "37 more messages, too many to show". The tree still draws every animation frame, so messages are still seen to move.
 
 ## Alternatives considered
 
@@ -94,13 +95,45 @@ The main thread is saturated in every open variant. Taking a part away doesn't f
 
 Repeat runs are in brackets. At 6×, either half alone removes the long frames, and both together give back every frame. At 10×, the calmer panels alone change nothing, since the crossing saturates the thread, deserializing 350 ms/s. Coalescing takes it to 54. With both, 4 frames in 10 s are still long at 10×. That's what's left of the tree drawing every frame, and of what still crosses.
 
-**What will prove it.** Unit tests of the coalescer in `test/backstage/`: a batch under the limit passes unchanged. Each actor keeps its last N messages and its deepest. A kept `delivered`'s end comes through in a later batch, and an end whose `delivered` was left out doesn't. The `omitted` counts add up to what was left out. Lifecycle events keep their order. Store tests: the `omitted` frame's counts, and an older store skipping the frame. Unit tests of the calmer panels on the store's view, including the trailing redraw on a paused system. An e2e frame test in this repository at a rate like Signal Box's, which neither demo's 4× rush reaches today. And Signal Box's `e2e/frames.spec.ts` back to no long frame at 6×, run as this record's runs were.
+The runs above are the proposal's, on 1.7.0 with prototypes. What follows is the build's.
+
+**Tests (2026-12-14).**
+
+- `test/backstage/coalesce.test.ts`: a batch within the limit comes back as the same frame objects. Each actor keeps its last messages and its deepest, and the `omitted` frame counts the rest, with the depth after the batch's last message event, a left-out state change and `lastId`. A kept message's end comes through in a later batch, and a left-out one's doesn't. The end of a message it never saw passes. Every dead letter passes, and one forgets a left-out message. A message whose handler threw is kept, in its batch or, by its end, in a later one. Lifecycle events and unknown frames keep their order. Over 50 batches of three actors, what's shown plus what's counted is exactly what was sent. A `hello` starts over, and the bound on left-out messages forgets the oldest. Options and the argument are checked. A real source's burst comes out as each actor's last three.
+- `test/node/backstage-server.test.ts`: `serveBackstage` coalesces each batch, on each connection's own coalescer.
+- `test/backstage-ui/store.test.ts`: an `omitted` frame's counts reach the totals, its depth and state change reach the actor, and its row goes before the kept messages after it, or at the end. The message that threw is marked by id, so a failure after a left-out message's end marks none. Opening night's rush and bad request, coalesced every 300 frames, give the same totals and depths as the stream itself, and a store that skips `omitted`, as one older than this record does, sees every message it gets end.
+- `test/backstage-ui/pace.test.ts`: the pacer on a `ManualScheduler`, passing at most one value an interval with a trailing one, a new key at once, nothing for a value that shows nothing new, and nothing once closed. On a testkit system told five messages every 16 ms for 2 s, the selected actor's view changed in each of 125 frames and was shown 8 times, then its last view once the system paused.
+- Broken to see them fail, one at a time: ends judged by their own batch (3 tests failed), the failing message not kept (1), the deepest not kept (4), left-out ends not counted (8), the depth from the last kept event (1), no reset at a `hello` (1), counts left out of the totals (2), gaps put at the end (1), a failure marking the last message shown (1), a left-out state change ignored (1), no trailing redraw (3), a new selection waiting (1) and no pacing (5).
+
+**An e2e frame test.** `e2e/busy.ts` is a page with the built `/backstage/ui` and a worker running a region, four shards and 33 entities, one of them a persistent `junction`, which the page selects. It sends 170 messages a pace, each delivered three times: 31,875 deliveries a second, as at Signal Box's 256×, crossing as 64,045 frames a second, or 14,608 coalesced. `e2e/frames.spec.ts` runs it for 10 s and allows no long frame. Frames a second and long frames, 8 s each ([runs](data/0058-backstage-build-2026-12-14/runs.json), `busyPage`):
+
+| CPU throttle | 1.7.0's UI, raw | 1.7.0's UI, coalesced | This UI, raw | This UI, coalesced |
+| --- | --- | --- | --- | --- |
+| 1× | 60, 0 | 60, 0 | 60, 0 | 60, 0 |
+| 6× | 40, 0 | 51, 0 | 60, 0 | 60, 0 |
+| 10× | 15, 92 | 26, 2 | 33, 3 | 47, 0 |
+| 12× | 10, 76 | | | 37, 1 |
+
+The test passes at 10× on this build and fails on 1.7.0's UI with raw frames, with 113 long frames (`FRAMES_THROTTLE=10 FRAMES_QUERY=?raw FRAMES_UI=<1.7.0's UI>`). This page does less of its own drawing than Signal Box's, so it takes more throttling to reach the cliff. In CI it runs unthrottled, where it guards against a change that brings the cliff back.
+
+**Signal Box's page, as built.** The copy was rebuilt three ways, and measured as before with `profile.mjs` ([how](data/0058-backstage-build-2026-12-14/README.md), [runs](data/0058-backstage-build-2026-12-14/runs.json), `signalBox`): on 1.7.0 as it ships, on this build with Signal Box unchanged, and on this build with its bridge calling `coalesceFrames()`, a three-line change. Frames a second and long frames in 10 s, repeats in brackets:
+
+| | Unthrottled, busy ms/s | 6× | 10× |
+| --- | --- | --- | --- |
+| 1.7.0 | 277 | 21, 30 (22, 24) | 8, 79 |
+| This build, Signal Box unchanged | 171 | 45, 0 (43, 1) | 15, 89 |
+| This build, the bridge coalescing | 147 | 59, 0 (59, 0) | 31, 4 |
+
+The build matches the prototypes. Upgrading Troupe alone does most of the work at 6×, since the UI coalesces what crosses between animation frames and paces the panels, but every frame still crosses, deserializing 27 ms/s unthrottled. With the bridge coalescing, deserializing is 5 ms/s, and at 6× every frame is drawn. Signal Box's own `e2e/frames.spec.ts` isn't run here: it's Signal Box's to run once it's on a release with this in it.
+
+**The unexplained paint, explained.** With the store frozen at its `hello`, Signal Box's page is invalidated only by its own railway, its diagram's SVG and its clock: invalidation tracking lists nothing inside Backstage. But Backstage adds 13 composited layers to the page's 7, and Chromium redoes paint and layerization for the whole document on every frame the railway changes. Unthrottled, Paint is 27.7 ms/s with Backstage open and 9.8 with it hidden, and layerization (`PaintArtifactCompositor::Update`, all of it `Layerize`) 15.5 against 2.4. The layers are Backstage's scrollers, the tree and each state's value, composited for accelerated scrolling, and the content painted after them that overlaps them, which must be composited above them. With those three given `overflow: visible`, the layers go and layerization falls to 4.5 ms/s, but Paint rises to 36.8, since everything they clipped is painted. So it isn't something Backstage does each frame. It's what any page with scrolling panels costs while another part of the page animates, and neither half of this decision was meant to touch it.
 
 ## Consequences
 
 - A busy actor's recent messages are a sample: the last few of each batch, with how many were left out between them. Below `messagesPerActor` messages per batch for every actor, nothing changes. Peaks survive, and totals stay right through the counts.
 - Coalescing saves the page and the wire, not the system. The source still encodes every event as it happens ([0021](0021-backstage-only-watches.md)), since a message can change after it's sent, and the coalescer drops frames after that. Signal Box's worker keeps up at 256× already. Skipping the encoding for frames that will be dropped would need the coalescer inside the source, with a cadence the source doesn't have.
 - The details panels lag the system by up to 250 ms while it's busy, and catch up when it stops.
-- `serveBackstage`'s page gets fewer, larger server-sent events, which is cheaper for the browser and the socket alike.
+- `serveBackstage`'s page gets the same server-sent events, every 50 ms, each a tenth the size under load, which is cheaper for the browser and the socket alike.
 - A transport that doesn't coalesce works as before, and so does a UI that doesn't know `omitted`.
-- One cost is still unexplained. Backstage's DOM is painted and composited again every frame a busy page draws, about 24 ms/s unthrottled, even when nothing in it changes. Neither half of this decision touches it. The build should look at Chromium's layer tree and paint invalidations before it calls this done, since it's an eighth of what Backstage costs.
+- Backstage's scrollers are composited layers, so a page that animates beside it pays for repainting and layerizing them every frame it draws, about 30 ms/s on Signal Box's page unthrottled, though nothing in Backstage changes. Fewer scrollers would cost less, but the tree and a state's value need to scroll. Drawing Backstage in a document of its own, such as an iframe, might isolate it, and is left for when a page needs it.
+- A failure is shown against the message whose `processed` came just before it, by id. A cell publishes the two together (0020), which a test of the coalescer depends on.

@@ -496,6 +496,13 @@
   color: var(--bs-muted);
 }
 
+/* Messages left out where the frames crossed (decision 0058): a quiet row, not one of them. */
+.bs-omitted td {
+  color: var(--bs-muted);
+  font-style: italic;
+  text-align: center;
+}
+
 .bs-failure-list {
   margin: 0;
   padding-left: 1.5rem;

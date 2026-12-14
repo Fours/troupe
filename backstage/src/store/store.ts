@@ -8,6 +8,7 @@ import type {
   ActorStatus,
   ClusterInfo,
   Frame,
+  OmittedActor,
   WireEvent,
   WireValue,
 } from '@kylewillett/troupe/backstage';
@@ -75,6 +76,23 @@ export interface MessageView {
   readonly reason?: string;
 }
 
+/**
+ * Messages to one actor that were left out where the frames crossed (decision 0058), shown as one
+ * row among those kept.
+ */
+export interface OmittedView {
+  /** How many. */
+  readonly omitted: number;
+  /** The id of the last of them: the messages after the row have greater ids. */
+  readonly lastId: number;
+}
+
+/** A row of an actor's recent messages: a message, or how many were left out there. */
+export type MessageRow = MessageView | OmittedView;
+
+/** Whether a row is a count of messages left out. */
+export const isOmitted = (row: MessageRow): row is OmittedView => 'omitted' in row;
+
 /** One failure of one actor, and the restart that followed, once it has. */
 export interface FailureView {
   readonly at: number;
@@ -116,8 +134,11 @@ export interface ActorView {
   readonly stoppedAt?: number;
   /** Goes up whenever its state may have changed, so the UI knows to ask for it again. */
   readonly stateVersion: number;
-  /** Its recent messages, oldest first, at most {@link MESSAGES_PER_ACTOR}. */
-  readonly messages: readonly MessageView[];
+  /**
+   * Its recent messages, oldest first, at most {@link MESSAGES_PER_ACTOR} rows, with a row for
+   * each run of messages left out where the frames crossed.
+   */
+  readonly messages: readonly MessageRow[];
   /** Its mailbox depth over the last {@link DEPTH_WINDOW_MS}, oldest first. */
   readonly depths: readonly DepthSample[];
   /** Its failures, oldest first, at most {@link FAILURES_PER_ACTOR}. */
@@ -132,7 +153,10 @@ export interface FlowView {
   readonly at: number;
 }
 
-/** Counts across the whole system since the last `hello`, not counting its history. */
+/**
+ * Counts across the whole system since the last `hello`, not counting its history. Messages left
+ * out where the frames crossed are counted from their `omitted` frames.
+ */
 export interface Totals {
   readonly delivered: number;
   readonly processed: number;
@@ -248,11 +272,17 @@ interface ActorRecord {
   lastSeq: number;
   stoppedAt: number | undefined;
   stateVersion: number;
-  readonly messages: MessageView[];
+  readonly messages: MessageRow[];
   readonly depths: DepthSample[];
   readonly failures: FailureView[];
   readonly children: string[];
   view: ActorView | undefined;
+}
+
+/** Which message a `processed` ended. */
+interface Processed {
+  readonly path: string;
+  readonly id: number;
 }
 
 interface Pending {
@@ -276,6 +306,8 @@ export function createStore(): BackstageStore {
   let pending = new Map<number, Pending>();
   let flows: FlowView[] = [];
   let totals = zeroTotals();
+  // The `processed` just before this event, which a `failed` of the same actor is about.
+  let lastProcessed: Processed | undefined;
   // What the next view must rebuild. Any change at all invalidates the cached view.
   const dirty = new Set<ActorRecord>();
   let treeChanged = true;
@@ -413,6 +445,7 @@ export function createStore(): BackstageStore {
     pending = new Map();
     flows = [];
     totals = zeroTotals();
+    lastProcessed = undefined;
     dirty.clear();
     treeChanged = true;
     cached = undefined;
@@ -451,21 +484,21 @@ export function createStore(): BackstageStore {
     }
   };
 
-  /** Records a failure or a restart, and, when `live`, what it does to the actor's phase. */
+  /**
+   * Records a failure or a restart, and, when `live`, what it does to the actor's phase. A live
+   * failure marks the message whose `processed` came just before it, `before`.
+   */
   const noteFailure = (
     event: Extract<WireEvent, { type: 'failed' | 'restarted' }>,
     live: boolean,
+    before?: Processed,
   ) => {
     const actor = actors.get(event.path);
     if (actor === undefined) return;
     if (event.type === 'failed') {
       actor.failures.push({ at: event.at, error: event.error, directive: event.directive });
       if (actor.failures.length > FAILURES_PER_ACTOR) actor.failures.shift();
-      // The message whose handler threw: its `processed` came just before this.
-      const last = actor.messages[actor.messages.length - 1];
-      if (live && last?.outcome === 'processed') {
-        actor.messages[actor.messages.length - 1] = { ...last, outcome: 'failed' };
-      }
+      if (live) markFailed(actor, before);
       if (live && event.directive !== 'resume') {
         actor.phase = event.directive === 'restart' ? 'restarting' : 'stopping';
       }
@@ -485,6 +518,41 @@ export function createStore(): BackstageStore {
   };
 
   /**
+   * The message whose handler threw: its `processed` came just before the `failed`. Found by id,
+   * since the messages around it may have been left out where the frames crossed.
+   */
+  const markFailed = (actor: ActorRecord, before: Processed | undefined): void => {
+    if (before?.path !== actor.path) return;
+    const { id } = before;
+    const index = actor.messages.findLastIndex((row) => !isOmitted(row) && row.id === id);
+    const row = actor.messages[index];
+    if (row !== undefined && !isOmitted(row) && row.outcome === 'processed') {
+      actor.messages[index] = { ...row, outcome: 'failed' };
+    }
+  };
+
+  /** What an `omitted` frame says: counts for the totals, and how each mailbox was left. */
+  const omitted = (gaps: readonly OmittedActor[]): void => {
+    cached = undefined;
+    for (const gap of gaps) {
+      totals = {
+        ...totals,
+        delivered: totals.delivered + gap.delivered,
+        processed: totals.processed + gap.processed,
+      };
+      now = Math.max(now, gap.at);
+      const actor = actors.get(gap.path);
+      if (actor === undefined) continue;
+      sample(actor, gap.at, gap.depth);
+      if (gap.stateChanged) actor.stateVersion++;
+      if (gap.processed > 0) started(actor);
+      if (gap.delivered > 0 && gap.lastId !== undefined) {
+        placeGap(actor.messages, gap.delivered, gap.lastId);
+      }
+    }
+  };
+
+  /**
    * A plain actor the hello listed as starting has no event to say it's running, so the first
    * thing it does says so. A persistent actor is running once it has recovered.
    */
@@ -499,6 +567,8 @@ export function createStore(): BackstageStore {
     if (!connected) return;
     now = Math.max(now, e.at);
     cached = undefined;
+    const before = lastProcessed;
+    lastProcessed = e.type === 'processed' ? { path: e.path, id: e.id } : undefined;
     switch (e.type) {
       case 'spawned': {
         if (sectionOf(e.path) === undefined) return;
@@ -522,7 +592,7 @@ export function createStore(): BackstageStore {
       }
       case 'failed':
       case 'restarted':
-        noteFailure(e, true);
+        noteFailure(e, true, before);
         return;
       case 'persisted':
       case 'recovered': {
@@ -683,6 +753,10 @@ export function createStore(): BackstageStore {
         case 'cluster':
           if (connected) cluster(frame.cluster);
           return;
+        case 'omitted':
+          lastProcessed = undefined;
+          if (connected) omitted(frame.actors);
+          return;
         case 'event':
           event(frame.event);
       }
@@ -720,6 +794,22 @@ export function createStore(): BackstageStore {
       return cached;
     },
   };
+}
+
+/**
+ * Puts a row for `count` messages left out among `rows`: before the kept rows with greater ids,
+ * which came after them. A batch always keeps its deepest message, so a gap never follows another
+ * with nothing between them.
+ */
+function placeGap(rows: MessageRow[], count: number, lastId: number): void {
+  let at = rows.length;
+  while (at > 0) {
+    const row = rows[at - 1] as MessageRow; // at > 0
+    if ((isOmitted(row) ? row.lastId : row.id) < lastId) break;
+    at--;
+  }
+  rows.splice(at, 0, { omitted: count, lastId });
+  if (rows.length > MESSAGES_PER_ACTOR) rows.shift();
 }
 
 function zeroTotals(): Totals {

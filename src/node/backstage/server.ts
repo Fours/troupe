@@ -1,13 +1,14 @@
 // The Backstage server: the built UI, the protocol's frames as server-sent events, and requests
-// as JSON posts, on node:http with no dependency (decision 0023). Localhost only by default, and
-// it refuses any Host header that isn't a name for the address it serves, so a page on another
-// site can't reach it through DNS rebinding.
+// as JSON posts, on node:http with no dependency (decision 0023), each batch coalesced (decision
+// 0058). Localhost only by default, and it refuses any Host header that isn't a name for the
+// address it serves, so a page on another site can't reach it through DNS rebinding.
 
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { isIP, type AddressInfo } from 'node:net';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { coalesceFrames } from '../../backstage/coalesce.js';
 import { backstage } from '../../backstage/source.js';
 import type {
   BackstageRequest,
@@ -79,8 +80,9 @@ const CSP = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; b
 
 /**
  * Serves Backstage for `system`: the UI at `/`, its frames as server-sent events at `/events`,
- * batched every 50 ms on the system's scheduler, and read-only requests posted as JSON to
- * `/request`. Node only. It listens on `127.0.0.1:7070` unless told otherwise, and refuses
+ * batched every 50 ms on the system's scheduler and coalesced as `coalesceFrames` does, so a busy
+ * actor's messages are its last few of each batch and a count of the rest, and read-only requests
+ * posted as JSON to `/request`. Node only. It listens on `127.0.0.1:7070` unless told otherwise, and refuses
  * requests whose `Host` header isn't a name for that address.
  * @throws TypeError, at once, unless `system` was made by `createActorSystem`, `opts.port` is an
  * integer from 0 to 65535, and `opts.host` is a non-empty string.
@@ -118,6 +120,8 @@ export interface ServeOptions {
 interface Stream {
   readonly res: ServerResponse;
   pending: Frame[];
+  /** Each connection's own, since it follows the messages it left out from batch to batch. */
+  readonly coalesce: (frames: readonly Frame[]) => Frame[];
   disconnect: () => void;
 }
 
@@ -151,7 +155,7 @@ export async function serve(opts: ServeOptions): Promise<BackstageServer> {
       if (stream.pending.length === 0) continue;
       const frames = stream.pending;
       stream.pending = [];
-      write(stream, frames);
+      write(stream, stream.coalesce(frames));
     }
   };
 
@@ -161,7 +165,12 @@ export async function serve(opts: ServeOptions): Promise<BackstageServer> {
       'Content-Type': 'text/event-stream; charset=utf-8',
     });
     res.write(`retry: ${String(RETRY_MS)}\n\n`);
-    const stream: Stream = { res, pending: [], disconnect: () => undefined };
+    const stream: Stream = {
+      res,
+      pending: [],
+      coalesce: coalesceFrames(),
+      disconnect: () => undefined,
+    };
     streams.add(stream);
     // The hello comes at once, in connect, and goes out on its own. Events wait for the batch.
     stream.disconnect = source.connect((frame) => {

@@ -40,6 +40,13 @@ function declarations(): Plugin {
 export default defineConfig({
   root: here('.'),
   plugins: [react(), declarations()],
+  // /backstage by name is this checkout's src/, as in the standalone page and the demo, so the
+  // file bundles what it uses of it, coalesceFrames (decision 0058), and still imports nothing.
+  resolve: {
+    alias: [
+      { find: /^@kylewillett\/troupe\/backstage$/, replacement: here('../src/backstage/index.ts') },
+    ],
+  },
   // Production, whatever NODE_ENV the build runs under: the package test builds under Vitest's
   // `test`. React picks its build by this define, which a library build leaves alone, and the JSX
   // transform must match it, since production React has no jsxDEV.

@@ -1,10 +1,18 @@
 // The selected actor: its state as it changes, its mailbox over the last 30 s, its recent
 // messages, and its failures with the restart and backoff that followed each.
 
-import type { BackstageClient } from '@kylewillett/troupe/backstage';
-import type { ActorView, DepthSample, FailureView, MessageView } from '../store/store.ts';
+import type { WireValue } from '@kylewillett/troupe/backstage';
+import { memo } from 'react';
+import {
+  isOmitted,
+  type ActorView,
+  type DepthSample,
+  type FailureView,
+  type MessageRow,
+  type MessageView,
+} from '../store/store.ts';
 import { describeMarker, formatDuration, formatTime, nameOf, summarize } from './format.ts';
-import { useActorState } from './hooks.ts';
+import type { Answer } from './hooks.ts';
 import { Value } from './Value.tsx';
 
 /** How much mailbox history the chart shows, in ms. */
@@ -22,18 +30,14 @@ const OUTCOME_WORDS: Readonly<Record<MessageView['outcome'], string>> = {
 };
 
 export interface DetailsProps {
-  readonly client: BackstageClient;
   readonly actor: ActorView | undefined;
   readonly now: number;
+  /** The actor's state, which the timeline shows too, so it's asked for once. */
+  readonly state: Answer<WireValue>;
 }
 
-/** The details panel for one actor. */
-export function Details({ client, actor, now }: DetailsProps) {
-  const state = useActorState(
-    client,
-    actor?.phase === 'stopped' ? undefined : actor?.path,
-    actor?.stateVersion ?? 0,
-  );
+/** The details panel for one actor. Memoized: it redraws only when what it's given changes. */
+export const Details = memo(function Details({ actor, now, state }: DetailsProps) {
   if (actor === undefined) {
     return <p className="bs-empty">Pick an actor in the tree to see inside it.</p>;
   }
@@ -76,7 +80,7 @@ export function Details({ client, actor, now }: DetailsProps) {
       </section>
     </div>
   );
-}
+});
 
 function phaseSentence(actor: ActorView): string {
   switch (actor.phase) {
@@ -130,9 +134,10 @@ function DepthChart({ samples, now }: { samples: readonly DepthSample[]; now: nu
   );
 }
 
-function Messages({ messages }: { messages: readonly MessageView[] }) {
+function Messages({ messages }: { messages: readonly MessageRow[] }) {
   if (messages.length === 0) return <p className="bs-empty">No messages yet.</p>;
   const recent = messages.slice(-SHOWN_MESSAGES).reverse();
+  const kept = messages.filter((row) => !isOmitted(row)).length;
   return (
     <div className="bs-scroll">
       <table className="bs-messages">
@@ -150,29 +155,43 @@ function Messages({ messages }: { messages: readonly MessageView[] }) {
           </tr>
         </thead>
         <tbody>
-          {recent.map((m) => (
-            <tr key={m.id} className={`bs-outcome-${m.outcome}`}>
-              <td className="bs-message">
-                <code title={summarize(m.message, 400)}>{summarize(m.message, 60)}</code>
-              </td>
-              <td>{m.from === undefined ? '—' : nameOf(m.from)}</td>
-              <td>{m.waitedMs === undefined ? '…' : formatDuration(m.waitedMs)}</td>
-              <td>{m.handledMs === undefined ? '…' : formatDuration(m.handledMs)}</td>
-              <td>
-                {m.reason === undefined
-                  ? OUTCOME_WORDS[m.outcome]
-                  : `${OUTCOME_WORDS[m.outcome]} (${m.reason})`}
-              </td>
-            </tr>
-          ))}
+          {recent.map((m) =>
+            isOmitted(m) ? (
+              <tr key={`omitted:${String(m.lastId)}`} className="bs-omitted">
+                <td colSpan={5}>
+                  {m.omitted} more {m.omitted === 1 ? 'message' : 'messages'}, too many to show
+                </td>
+              </tr>
+            ) : (
+              <MessageLine key={m.id} m={m} />
+            ),
+          )}
         </tbody>
       </table>
-      {messages.length > SHOWN_MESSAGES && (
+      {kept > SHOWN_MESSAGES && (
         <p className="bs-note">
-          The last {SHOWN_MESSAGES} of {messages.length} kept.
+          The last {SHOWN_MESSAGES} of {kept} kept.
         </p>
       )}
     </div>
+  );
+}
+
+function MessageLine({ m }: { m: MessageView }) {
+  return (
+    <tr className={`bs-outcome-${m.outcome}`}>
+      <td className="bs-message">
+        <code title={summarize(m.message, 400)}>{summarize(m.message, 60)}</code>
+      </td>
+      <td>{m.from === undefined ? '—' : nameOf(m.from)}</td>
+      <td>{m.waitedMs === undefined ? '…' : formatDuration(m.waitedMs)}</td>
+      <td>{m.handledMs === undefined ? '…' : formatDuration(m.handledMs)}</td>
+      <td>
+        {m.reason === undefined
+          ? OUTCOME_WORDS[m.outcome]
+          : `${OUTCOME_WORDS[m.outcome]} (${m.reason})`}
+      </td>
+    </tr>
   );
 }
 
