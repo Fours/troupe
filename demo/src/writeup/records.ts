@@ -62,6 +62,7 @@ export const RECORDS = {
   '0055': '0055-a-scenario-can-give-its-own-version',
   '0056': '0056-settle-says-whether-it-was-making-progress',
   '0057': '0057-a-scenario-has-a-world-beside-its-nodes',
+  '0058': '0058-backstage-draws-a-busy-system-at-a-readable-rate',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

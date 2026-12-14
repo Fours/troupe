@@ -851,8 +851,13 @@ export function WriteUp({ data }: { data: WriteupData }) {
               typechecked, beside a short guide for agents, <code>llms.txt</code>. In a second
               round, every agent read the guide, and most of the first round’s mistakes weren’t made
               again. The examples were copied almost word for word, the one flaw in them included,
-              so an example has to be right <Record id="0048" />. After that, the roadmap’s later
-              ideas, none of them scheduled:
+              so an example has to be right <Record id="0048" />. Next is Backstage under a busy
+              system. At 256×, a railway on Troupe sends its page about a thousand events every 16
+              ms, and the page has no room left to draw the selected actor’s panels, which change
+              faster than anyone can read. So the frames will be thinned where they cross, to each
+              actor’s last few messages and a count of the rest, and those panels will redraw four
+              times a second <Record id="0058" />. After that, the roadmap’s later ideas, none of
+              them scheduled:
             </p>
             <ul className="wu-list">
               <li>A dispatcher on worker threads, for actors that are heavy on CPU.</li>

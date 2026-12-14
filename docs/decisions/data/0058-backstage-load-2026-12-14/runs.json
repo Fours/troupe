@@ -1,0 +1,925 @@
+{
+  "record": "0058",
+  "date": "2026-12-14",
+  "machine": "Apple M5 Pro, 18 cores, macOS 26.4",
+  "browser": "Chromium 159.0.8154.6 (Playwright 1.65.1, headless), 1280x720",
+  "page": "Signal Box at 2064d5b, built without minification, with @kylewillett/troupe 1.7.0 and its /backstage/ui rebuilt unminified from Troupe at 773c51c (unchanged since v1.7.0); ?seed=1&speed=256, Backstage open on the node holding the junction, the junction interlocking selected, measured after railway time 7:10",
+  "units": "ms of main-thread time per second of real time, from a Chromium trace; frames from requestAnimationFrame counts and long-animation-frame entries; one run of 10 s each per measurement",
+  "variants": {
+    "closed": "Backstage closed",
+    "base": "Backstage open, as 1.7.0 ships",
+    "noApply": "frames cross and reach the client; the store applies only hello and cluster frames, so nothing redraws",
+    "noReact": "the store applies every frame and builds the view each animation frame, but React never draws it",
+    "noTree": "Tree draws nothing",
+    "noFlows": "the tree draws no message-flow links",
+    "noDetails": "Details draws nothing",
+    "noTimeline": "Timeline draws nothing",
+    "noDetailsTimeline": "neither Details nor Timeline draws",
+    "noValue": "Value draws nothing (the state, in Details and Timeline)",
+    "noMessages": "Details' recent-messages table draws nothing",
+    "noDepthChart": "Details' mailbox chart draws nothing",
+    "stateOnce": "state is asked for once per actor, not on every stateVersion",
+    "timelineOnce": "the journal is read once per actor, not on every lastSeq",
+    "requestsOnce": "both",
+    "calmDetails": "prototype: Details and Timeline memoized, given the selected actor at most every 250 ms",
+    "B": "prototype: the worker coalesces each pace's frames before posting them (last 3 messages per actor and its deepest, ends kept across paces)"
+  },
+  "volumePerFiveSeconds": {
+    "asBuilt": {
+      "frameMessages": 288,
+      "frames": 294779,
+      "jsonBytes": 96391349,
+      "delivered": 147285,
+      "processed": 147285,
+      "persisted": 209,
+      "deliveredJsonBytesEach": 490,
+      "processedJsonBytesEach": 162,
+      "stateAnswers": 142,
+      "timelineAnswers": 69
+    },
+    "coalescingPrototype": {
+      "frameMessages": 268,
+      "frames": 30227,
+      "jsonBytes": 9148226,
+      "delivered": 15008,
+      "processed": 15008
+    }
+  },
+  "runs": {
+    "base_10x": {
+      "variant": "base",
+      "worker": "as built",
+      "throttle": 10,
+      "seconds": 10,
+      "framesPerSecond": 8.6,
+      "longFrames": 87,
+      "longestMs": 154,
+      "railwaySeconds": 2599,
+      "mainThreadMsPerSecond": {
+        "busy": 916.4,
+        "deserialize": 346,
+        "jsUnderMessageTasks": 194.7,
+        "jsInAnimationFrame": 74.6,
+        "styleLayoutPaint": 238.9
+      }
+    },
+    "base_1x": {
+      "variant": "base",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2561,
+      "mainThreadMsPerSecond": {
+        "busy": 256.8,
+        "deserialize": 27.3,
+        "jsUnderMessageTasks": 13.8,
+        "jsInAnimationFrame": 36.9,
+        "styleLayoutPaint": 124.3
+      }
+    },
+    "base_1x_layer": {
+      "variant": "base",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2557,
+      "mainThreadMsPerSecond": {
+        "busy": 243.9,
+        "deserialize": 21.1,
+        "jsUnderMessageTasks": 11.0,
+        "jsInAnimationFrame": 32.1,
+        "styleLayoutPaint": 108.5
+      },
+      "css": ".backstage{will-change: transform}"
+    },
+    "base_1xb": {
+      "variant": "base",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.0,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2558,
+      "mainThreadMsPerSecond": {
+        "busy": 218.7,
+        "deserialize": 21.1,
+        "jsUnderMessageTasks": 10.5,
+        "jsInAnimationFrame": 26.5,
+        "styleLayoutPaint": 96.7
+      }
+    },
+    "base_6x": {
+      "variant": "base",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 21.3,
+      "longFrames": 30,
+      "longestMs": 65,
+      "railwaySeconds": 2573,
+      "mainThreadMsPerSecond": {
+        "busy": 884.8,
+        "deserialize": 200.9,
+        "jsUnderMessageTasks": 153.6,
+        "jsInAnimationFrame": 106.6,
+        "styleLayoutPaint": 355.0
+      }
+    },
+    "base_6xr": {
+      "variant": "base",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 23.4,
+      "longFrames": 16,
+      "longestMs": 72,
+      "railwaySeconds": 2582,
+      "mainThreadMsPerSecond": {
+        "busy": 883.1,
+        "deserialize": 196.8,
+        "jsUnderMessageTasks": 154.7,
+        "jsInAnimationFrame": 105.8,
+        "styleLayoutPaint": 359.4
+      }
+    },
+    "base_B10x": {
+      "variant": "base",
+      "worker": "coalescing prototype",
+      "throttle": 10,
+      "seconds": 10,
+      "framesPerSecond": 22.2,
+      "longFrames": 8,
+      "longestMs": 68,
+      "railwaySeconds": 2575,
+      "mainThreadMsPerSecond": {
+        "busy": 908.6,
+        "deserialize": 54.5,
+        "jsUnderMessageTasks": 135.3,
+        "jsInAnimationFrame": 140.5,
+        "styleLayoutPaint": 504.0
+      }
+    },
+    "base_B1x": {
+      "variant": "base",
+      "worker": "coalescing prototype",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 184.8,
+        "deserialize": 4.8,
+        "jsUnderMessageTasks": 3.3,
+        "jsInAnimationFrame": 25.9,
+        "styleLayoutPaint": 96.5
+      }
+    },
+    "base_B6x": {
+      "variant": "base",
+      "worker": "coalescing prototype",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 45.2,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2569,
+      "mainThreadMsPerSecond": {
+        "busy": 889.9,
+        "deserialize": 36.6,
+        "jsUnderMessageTasks": 133.3,
+        "jsInAnimationFrame": 146.1,
+        "styleLayoutPaint": 511.8
+      }
+    },
+    "base_B6xr": {
+      "variant": "base",
+      "worker": "coalescing prototype",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 46.5,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2567,
+      "mainThreadMsPerSecond": {
+        "busy": 891.2,
+        "deserialize": 32.8,
+        "jsUnderMessageTasks": 133.7,
+        "jsInAnimationFrame": 144.1,
+        "styleLayoutPaint": 515.2
+      }
+    },
+    "calmDetails_10x": {
+      "variant": "calmDetails",
+      "worker": "as built",
+      "throttle": 10,
+      "seconds": 10,
+      "framesPerSecond": 10.2,
+      "longFrames": 98,
+      "longestMs": 148,
+      "railwaySeconds": 2606,
+      "mainThreadMsPerSecond": {
+        "busy": 924,
+        "deserialize": 351,
+        "jsUnderMessageTasks": 207.8,
+        "jsInAnimationFrame": 61.7,
+        "styleLayoutPaint": 236.4
+      }
+    },
+    "calmDetails_1x": {
+      "variant": "calmDetails",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2559,
+      "mainThreadMsPerSecond": {
+        "busy": 176.2,
+        "deserialize": 22.5,
+        "jsUnderMessageTasks": 10.8,
+        "jsInAnimationFrame": 11.7,
+        "styleLayoutPaint": 71.8
+      }
+    },
+    "calmDetails_6x": {
+      "variant": "calmDetails",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 34.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2573,
+      "mainThreadMsPerSecond": {
+        "busy": 896.4,
+        "deserialize": 201.4,
+        "jsUnderMessageTasks": 179.8,
+        "jsInAnimationFrame": 80.0,
+        "styleLayoutPaint": 370.9
+      }
+    },
+    "calmDetails_6xr": {
+      "variant": "calmDetails",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 33.6,
+      "longFrames": 2,
+      "longestMs": 53,
+      "railwaySeconds": 2570,
+      "mainThreadMsPerSecond": {
+        "busy": 897.2,
+        "deserialize": 201.7,
+        "jsUnderMessageTasks": 179.5,
+        "jsInAnimationFrame": 79.4,
+        "styleLayoutPaint": 370.4
+      }
+    },
+    "calmDetails_B10x": {
+      "variant": "calmDetails",
+      "worker": "coalescing prototype",
+      "throttle": 10,
+      "seconds": 10,
+      "framesPerSecond": 32.0,
+      "longFrames": 4,
+      "longestMs": 59,
+      "railwaySeconds": 2589,
+      "mainThreadMsPerSecond": {
+        "busy": 909.2,
+        "deserialize": 58.5,
+        "jsUnderMessageTasks": 169.3,
+        "jsInAnimationFrame": 102.9,
+        "styleLayoutPaint": 511.9
+      }
+    },
+    "calmDetails_B1x": {
+      "variant": "calmDetails",
+      "worker": "coalescing prototype",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2557,
+      "mainThreadMsPerSecond": {
+        "busy": 140.2,
+        "deserialize": 4.7,
+        "jsUnderMessageTasks": 2.9,
+        "jsInAnimationFrame": 10.9,
+        "styleLayoutPaint": 74.1
+      }
+    },
+    "calmDetails_B6x": {
+      "variant": "calmDetails",
+      "worker": "coalescing prototype",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 59.7,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2565,
+      "mainThreadMsPerSecond": {
+        "busy": 846.5,
+        "deserialize": 34.5,
+        "jsUnderMessageTasks": 102.5,
+        "jsInAnimationFrame": 88.4,
+        "styleLayoutPaint": 499.9
+      }
+    },
+    "calmDetails_B6xr": {
+      "variant": "calmDetails",
+      "worker": "coalescing prototype",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 58.6,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2565,
+      "mainThreadMsPerSecond": {
+        "busy": 840.5,
+        "deserialize": 31.5,
+        "jsUnderMessageTasks": 104.2,
+        "jsInAnimationFrame": 84.3,
+        "styleLayoutPaint": 498.9
+      }
+    },
+    "closed_10x": {
+      "variant": "closed",
+      "worker": "as built",
+      "throttle": 10,
+      "seconds": 10,
+      "framesPerSecond": 60.0,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2567,
+      "mainThreadMsPerSecond": {
+        "busy": 449,
+        "deserialize": 6.3,
+        "jsUnderMessageTasks": 7.9,
+        "jsInAnimationFrame": 2.6,
+        "styleLayoutPaint": 190.3
+      }
+    },
+    "closed_1x": {
+      "variant": "closed",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 50.7,
+        "deserialize": 1.8,
+        "jsUnderMessageTasks": 0.9,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 18.9
+      }
+    },
+    "closed_6x": {
+      "variant": "closed",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 350.1,
+        "deserialize": 5.8,
+        "jsUnderMessageTasks": 6.7,
+        "jsInAnimationFrame": 1.9,
+        "styleLayoutPaint": 151.5
+      }
+    },
+    "noApply_1x": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 119,
+        "deserialize": 33.3,
+        "jsUnderMessageTasks": 1.8,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 47.8
+      }
+    },
+    "noApply_1x_contain": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.0,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 123.6,
+        "deserialize": 33.8,
+        "jsUnderMessageTasks": 2.5,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 45.0
+      },
+      "css": ".backstage{contain: layout paint}"
+    },
+    "noApply_1x_hidden": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2559,
+      "mainThreadMsPerSecond": {
+        "busy": 95.8,
+        "deserialize": 34.2,
+        "jsUnderMessageTasks": 1.9,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 23.8
+      },
+      "css": ".backstage{display:none}"
+    },
+    "noApply_1x_hide_cluster": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.2,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 114.8,
+        "deserialize": 33.6,
+        "jsUnderMessageTasks": 1.9,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 42.6
+      },
+      "css": ".bs-panel-cluster{display:none}"
+    },
+    "noApply_1x_hide_details": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.2,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2564,
+      "mainThreadMsPerSecond": {
+        "busy": 111.5,
+        "deserialize": 33.8,
+        "jsUnderMessageTasks": 1.8,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 39.7
+      },
+      "css": ".bs-panel-details{display:none}"
+    },
+    "noApply_1x_hide_timeline": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2562,
+      "mainThreadMsPerSecond": {
+        "busy": 131,
+        "deserialize": 34,
+        "jsUnderMessageTasks": 2.8,
+        "jsInAnimationFrame": 0.6,
+        "styleLayoutPaint": 49.5
+      },
+      "css": ".bs-panel-timeline{display:none}"
+    },
+    "noApply_1x_hide_tree": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2558,
+      "mainThreadMsPerSecond": {
+        "busy": 118.2,
+        "deserialize": 34,
+        "jsUnderMessageTasks": 2.0,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 45.4
+      },
+      "css": ".bs-panel-tree{display:none}"
+    },
+    "noApply_1x_layer": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2561,
+      "mainThreadMsPerSecond": {
+        "busy": 122.6,
+        "deserialize": 33.7,
+        "jsUnderMessageTasks": 2.6,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 44.0
+      },
+      "css": ".backstage{will-change: transform}"
+    },
+    "noApply_1x_r": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2557,
+      "mainThreadMsPerSecond": {
+        "busy": 118.3,
+        "deserialize": 33.2,
+        "jsUnderMessageTasks": 1.8,
+        "jsInAnimationFrame": 0.3,
+        "styleLayoutPaint": 47.6
+      }
+    },
+    "noApply_6x": {
+      "variant": "noApply",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2564,
+      "mainThreadMsPerSecond": {
+        "busy": 760,
+        "deserialize": 199.7,
+        "jsUnderMessageTasks": 19.8,
+        "jsInAnimationFrame": 5.0,
+        "styleLayoutPaint": 314.7
+      }
+    },
+    "noDepthChart_1x": {
+      "variant": "noDepthChart",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.0,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2559,
+      "mainThreadMsPerSecond": {
+        "busy": 219.6,
+        "deserialize": 21.4,
+        "jsUnderMessageTasks": 10.4,
+        "jsInAnimationFrame": 25.7,
+        "styleLayoutPaint": 97.9
+      }
+    },
+    "noDetailsTimeline_1x": {
+      "variant": "noDetailsTimeline",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2554,
+      "mainThreadMsPerSecond": {
+        "busy": 149.6,
+        "deserialize": 22.4,
+        "jsUnderMessageTasks": 10.8,
+        "jsInAnimationFrame": 9.8,
+        "styleLayoutPaint": 48.4
+      }
+    },
+    "noDetailsTimeline_6x": {
+      "variant": "noDetailsTimeline",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 44.4,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2568,
+      "mainThreadMsPerSecond": {
+        "busy": 896.7,
+        "deserialize": 200.3,
+        "jsUnderMessageTasks": 210.9,
+        "jsInAnimationFrame": 71.7,
+        "styleLayoutPaint": 343.5
+      }
+    },
+    "noDetails_1x": {
+      "variant": "noDetails",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2559,
+      "mainThreadMsPerSecond": {
+        "busy": 178.7,
+        "deserialize": 22.8,
+        "jsUnderMessageTasks": 11.2,
+        "jsInAnimationFrame": 17.3,
+        "styleLayoutPaint": 64.1
+      }
+    },
+    "noDetails_6x": {
+      "variant": "noDetails",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 33.0,
+      "longFrames": 1,
+      "longestMs": 50,
+      "railwaySeconds": 2564,
+      "mainThreadMsPerSecond": {
+        "busy": 900.2,
+        "deserialize": 207.4,
+        "jsUnderMessageTasks": 188.1,
+        "jsInAnimationFrame": 95.7,
+        "styleLayoutPaint": 326.7
+      }
+    },
+    "noFlows_1x": {
+      "variant": "noFlows",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2559,
+      "mainThreadMsPerSecond": {
+        "busy": 226.8,
+        "deserialize": 29.8,
+        "jsUnderMessageTasks": 14.5,
+        "jsInAnimationFrame": 33.6,
+        "styleLayoutPaint": 101.9
+      }
+    },
+    "noFlows_6x": {
+      "variant": "noFlows",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 27.9,
+      "longFrames": 4,
+      "longestMs": 60,
+      "railwaySeconds": 2571,
+      "mainThreadMsPerSecond": {
+        "busy": 890.9,
+        "deserialize": 203.2,
+        "jsUnderMessageTasks": 177.8,
+        "jsInAnimationFrame": 116.1,
+        "styleLayoutPaint": 336.4
+      }
+    },
+    "noMessages_1x": {
+      "variant": "noMessages",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2562,
+      "mainThreadMsPerSecond": {
+        "busy": 200.5,
+        "deserialize": 22.9,
+        "jsUnderMessageTasks": 11.2,
+        "jsInAnimationFrame": 23.9,
+        "styleLayoutPaint": 76.2
+      }
+    },
+    "noMessages_6x": {
+      "variant": "noMessages",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 31.7,
+      "longFrames": 3,
+      "longestMs": 64,
+      "railwaySeconds": 2571,
+      "mainThreadMsPerSecond": {
+        "busy": 901.4,
+        "deserialize": 203.3,
+        "jsUnderMessageTasks": 174.6,
+        "jsInAnimationFrame": 111.5,
+        "styleLayoutPaint": 336.2
+      }
+    },
+    "noReact_1x": {
+      "variant": "noReact",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.0,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2559,
+      "mainThreadMsPerSecond": {
+        "busy": 142.4,
+        "deserialize": 33,
+        "jsUnderMessageTasks": 15.2,
+        "jsInAnimationFrame": 2.9,
+        "styleLayoutPaint": 55.6
+      }
+    },
+    "noReact_6x": {
+      "variant": "noReact",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 59.7,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2556,
+      "mainThreadMsPerSecond": {
+        "busy": 888.9,
+        "deserialize": 207.4,
+        "jsUnderMessageTasks": 203.5,
+        "jsInAnimationFrame": 19.0,
+        "styleLayoutPaint": 356.5
+      }
+    },
+    "noTimeline_1x": {
+      "variant": "noTimeline",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.0,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2556,
+      "mainThreadMsPerSecond": {
+        "busy": 197.6,
+        "deserialize": 21.1,
+        "jsUnderMessageTasks": 10.1,
+        "jsInAnimationFrame": 21.1,
+        "styleLayoutPaint": 85.6
+      }
+    },
+    "noTimeline_6x": {
+      "variant": "noTimeline",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 25.5,
+      "longFrames": 4,
+      "longestMs": 60,
+      "railwaySeconds": 2573,
+      "mainThreadMsPerSecond": {
+        "busy": 877.6,
+        "deserialize": 202,
+        "jsUnderMessageTasks": 167.1,
+        "jsInAnimationFrame": 93.5,
+        "styleLayoutPaint": 354.2
+      }
+    },
+    "noTree_1x": {
+      "variant": "noTree",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2557,
+      "mainThreadMsPerSecond": {
+        "busy": 219.6,
+        "deserialize": 29.8,
+        "jsUnderMessageTasks": 14.0,
+        "jsInAnimationFrame": 30.7,
+        "styleLayoutPaint": 97.3
+      }
+    },
+    "noTree_6x": {
+      "variant": "noTree",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 32.2,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 868.6,
+        "deserialize": 194.5,
+        "jsUnderMessageTasks": 171.1,
+        "jsInAnimationFrame": 106.7,
+        "styleLayoutPaint": 340.9
+      }
+    },
+    "noValue_1x": {
+      "variant": "noValue",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 192.3,
+        "deserialize": 20.9,
+        "jsUnderMessageTasks": 10.1,
+        "jsInAnimationFrame": 19.0,
+        "styleLayoutPaint": 83.3
+      }
+    },
+    "requestsOnce_1x": {
+      "variant": "requestsOnce",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2561,
+      "mainThreadMsPerSecond": {
+        "busy": 206.4,
+        "deserialize": 21.1,
+        "jsUnderMessageTasks": 10.5,
+        "jsInAnimationFrame": 28.6,
+        "styleLayoutPaint": 89.1
+      }
+    },
+    "requestsOnce_6x": {
+      "variant": "requestsOnce",
+      "worker": "as built",
+      "throttle": 6,
+      "seconds": 10,
+      "framesPerSecond": 24.9,
+      "longFrames": 4,
+      "longestMs": 64,
+      "railwaySeconds": 2565,
+      "mainThreadMsPerSecond": {
+        "busy": 881.4,
+        "deserialize": 195.6,
+        "jsUnderMessageTasks": 156.2,
+        "jsInAnimationFrame": 119.8,
+        "styleLayoutPaint": 351.6
+      }
+    },
+    "stateOnce_1x": {
+      "variant": "stateOnce",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.1,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2560,
+      "mainThreadMsPerSecond": {
+        "busy": 219.1,
+        "deserialize": 21.1,
+        "jsUnderMessageTasks": 10.6,
+        "jsInAnimationFrame": 28.7,
+        "styleLayoutPaint": 97.1
+      }
+    },
+    "timelineOnce_1x": {
+      "variant": "timelineOnce",
+      "worker": "as built",
+      "throttle": 1,
+      "seconds": 10,
+      "framesPerSecond": 60.0,
+      "longFrames": 0,
+      "longestMs": 0,
+      "railwaySeconds": 2557,
+      "mainThreadMsPerSecond": {
+        "busy": 212.7,
+        "deserialize": 21.4,
+        "jsUnderMessageTasks": 10.5,
+        "jsInAnimationFrame": 26.8,
+        "styleLayoutPaint": 91.8
+      }
+    }
+  }
+}
